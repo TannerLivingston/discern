@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Extras.Cli/Extras.Cli.csproj" />
+    <Project Path="src/Extras.Core/Extras.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Extras.Core.Tests/Extras.Core.Tests.csproj" />
+  </Folder>
+</Solution>

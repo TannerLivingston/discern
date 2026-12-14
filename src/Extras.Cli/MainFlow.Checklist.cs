@@ -1,0 +1,359 @@
+using Extras.Core;
+using Extras.Core.Matching;
+using Extras.Core.Output;
+using Extras.Core.Planning;
+using Extras.Core.Settings;
+using Spectre.Console;
+
+namespace Extras.Cli;
+
+internal sealed partial class MainFlow
+{
+    private static readonly TimeSpan ShortTitle = TimeSpan.FromMinutes(2);
+
+    /// <summary>The checklist. Returns true to rip the ticked titles, false to quit.</summary>
+    private bool Review(AppSettings settings, RipPlan plan)
+    {
+        var showShort = false;
+
+        while (true)
+        {
+            ShowChecklist(plan, showShort);
+
+            var ticked = plan.Ticked.Count();
+            var hidden = plan.Titles.Count(t => IsHiddenShortTitle(t, showShort: false));
+            var choices = new List<Ui.Choice<string>>();
+            if (ticked > 0)
+                choices.Add(new($"Rip the {ticked} ticked title{(ticked == 1 ? "" : "s")} ({Ui.Size(plan.TickedBytes)})", "rip"));
+            choices.Add(new("Choose which titles to rip…", "choose"));
+            choices.Add(new("Rename a title, change its folder, or mark the film…", "edit"));
+            if (hidden > 0)
+                choices.Add(new(showShort ? "Hide the short unidentified titles" : $"Show {hidden} short unidentified title{(hidden == 1 ? "" : "s")}", "short"));
+            choices.Add(new("Change where it's saved…", "destination"));
+            choices.Add(new("Quit without ripping", "quit"));
+
+            switch (Ui.Menu("What next?", choices))
+            {
+                case "rip":
+                    return true;
+                case "quit":
+                    return false;
+                case "choose":
+                    ChooseTitles(plan, showShort);
+                    break;
+                case "edit":
+                    EditTitle(plan, showShort);
+                    break;
+                case "short":
+                    showShort = !showShort;
+                    break;
+                case "destination":
+                    ChangeDestination(settings, plan);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Menu and logo clips: short, unidentified and unticked. Hidden unless asked for.</summary>
+    private static bool IsHiddenShortTitle(PlannedTitle title, bool showShort) =>
+        !showShort && title.Match.Role == TitleRole.Unknown && !title.Ticked && !title.Renamed && title.Title.Duration < ShortTitle;
+
+    private static List<PlannedTitle> VisibleTitles(RipPlan plan, bool showShort) =>
+        plan.Titles.Where(t => !IsHiddenShortTitle(t, showShort)).ToList();
+
+    private static void ShowChecklist(RipPlan plan, bool showShort)
+    {
+        Ui.Step("What's on the disc");
+        AnsiConsole.MarkupLine($"Saving to [bold]{Markup.Escape(plan.MovieFolder)}[/]");
+
+        var match = plan.MatchResult;
+        if (match.Listed.Count > 0)
+            Ui.Info($"Found {match.ExtrasFound} of the {match.Listed.Count} extras dvdcompare lists{(match.Disc is null ? "" : $" for {match.Disc}")}.");
+
+        var paths = plan.Paths();
+        var visible = VisibleTitles(plan, showShort);
+        var table = new Table().Border(TableBorder.Rounded).BorderColor(Color.Grey)
+            .AddColumn(new TableColumn("#").RightAligned())
+            .AddColumn(new TableColumn("Rip").Centered())
+            .AddColumn(new TableColumn("Length").RightAligned())
+            .AddColumn("What it is")
+            .AddColumn("Saved as");
+
+        foreach (var title in visible)
+        {
+            var saved = Markup.Escape(Path.GetRelativePath(plan.MovieFolder, paths[title]));
+            table.AddRow(
+                new Text(title.Title.Index.ToString()),
+                new Markup(title.Ticked ? "[green]✓[/]" : "[grey]·[/]"),
+                new Text(Durations.Format(title.Title.Duration)),
+                new Markup(DescribeMarkup(title)),
+                new Markup(title.Ticked ? saved : $"[grey]{saved}[/]"));
+        }
+
+        AnsiConsole.Write(table);
+
+        foreach (var title in visible.Where(t => t.Match.Note is not null && (t.Ticked || t.Match.Role != TitleRole.Unknown)))
+            Ui.Info($"  #{title.Title.Index}: {title.Match.Note}");
+        if (visible.Any(t => t.Ticked && t.NameNeedsChecking))
+            AnsiConsole.MarkupLine("[yellow]⚠[/] [grey]dvdcompare lost some letters in these names (accents, curly apostrophes). Use Rename to fix them.[/]");
+        if (visible.Any(t => t.Ticked && t.Match.Uncertain))
+            AnsiConsole.MarkupLine("[yellow]?[/] [grey]Another title or extra has nearly the same length, so these could be swapped. Check them after ripping.[/]");
+        if (match.NotFound.Count > 0)
+        {
+            var names = string.Join(", ", match.NotFound.Take(6).Select(e => e.Title));
+            Ui.Info($"Listed but not on this disc by length ({match.NotFound.Count}): {names}{(match.NotFound.Count > 6 ? ", …" : "")}");
+        }
+
+        var hidden = plan.Titles.Count - visible.Count;
+        if (hidden > 0)
+            Ui.Info($"{hidden} short unidentified title{(hidden == 1 ? "" : "s")} hidden (menus, logos and the like).");
+    }
+
+    private static string DescribeMarkup(PlannedTitle title)
+    {
+        var name = Markup.Escape(title.Name);
+        var text = title.Role switch
+        {
+            PlannedRole.Film => "[bold]The film[/]" + (title.Name.Length > 0 ? $" ({name})" : ""),
+            PlannedRole.Version => $"[bold]Another cut:[/] {name}",
+            _ when title.Renamed => name,
+            _ => title.Match.Role switch
+            {
+                TitleRole.Unknown => "[grey]Unidentified[/]",
+                TitleRole.Duplicate => "[grey]Same length as the film[/]",
+                TitleRole.PlayAll => title.Match.Extra is null ? "Play all" : $"Play all: {name}",
+                _ => name,
+            },
+        };
+
+        if (title.NameNeedsChecking)
+            text += " [yellow]⚠[/]";
+        if (title.Match.Uncertain)
+            text += " [yellow]?[/]";
+        if (title.Match.Extra is { IsStartupTrailer: true })
+            text += " [grey](start-up trailer)[/]";
+        if (title.AlreadySaved)
+            text += " [grey](already saved)[/]";
+        return text;
+    }
+
+    /// <summary>Plain text for menus: number, length, what it is and where it goes.</summary>
+    private static string ChoiceLabel(RipPlan plan, IReadOnlyDictionary<PlannedTitle, string> paths, PlannedTitle title)
+    {
+        var what = title.Role switch
+        {
+            PlannedRole.Film => "The film",
+            PlannedRole.Version => $"Another cut: {title.Name}",
+            _ when title.Renamed => title.Name,
+            _ => title.Match.Role switch
+            {
+                TitleRole.Unknown => "Unidentified",
+                TitleRole.Duplicate => "Same length as the film",
+                TitleRole.PlayAll => title.Match.Extra is null ? "Play all" : $"Play all: {title.Name}",
+                _ => title.Name,
+            },
+        };
+        return $"#{title.Title.Index,-3} {Durations.Format(title.Title.Duration),8}  {what}  →  {Path.GetRelativePath(plan.MovieFolder, paths[title])}";
+    }
+
+    private static void ChooseTitles(RipPlan plan, bool showShort)
+    {
+        var paths = plan.Paths();
+        var visible = VisibleTitles(plan, showShort);
+        var prompt = new MultiSelectionPrompt<PlannedTitle>()
+            .Title("Which titles should be ripped?")
+            .NotRequired()
+            .PageSize(20)
+            .MoreChoicesText("[grey](more below: use the arrow keys)[/]")
+            .InstructionsText("[grey](Space ticks or unticks a title. Enter when done.)[/]")
+            .UseConverter(title => Markup.Escape(ChoiceLabel(plan, paths, title)))
+            .AddChoices(visible);
+        foreach (var title in visible.Where(t => t.Ticked))
+            prompt.Select(title);
+
+        var selected = AnsiConsole.Prompt(prompt).ToHashSet();
+        foreach (var title in visible)
+            title.Ticked = selected.Contains(title);
+    }
+
+    private static void EditTitle(RipPlan plan, bool showShort)
+    {
+        var paths = plan.Paths();
+        var title = Ui.Menu(
+            "Which title?",
+            VisibleTitles(plan, showShort)
+                .Select(t => new Ui.Choice<PlannedTitle>(ChoiceLabel(plan, paths, t), t))
+                .Append(new Ui.Choice<PlannedTitle>("← Back", null)));
+        if (title is null)
+            return;
+
+        var actions = new List<Ui.Choice<string>> { new(title.Ticked ? "Don't rip it" : "Rip it", "toggle") };
+        if (title.Role != PlannedRole.Film)
+            actions.Add(new("Rename it…", "rename"));
+        if (title.Role == PlannedRole.Extra)
+            actions.Add(new("Move it to another folder…", "folder"));
+        if (title.Role != PlannedRole.Film)
+            actions.Add(new("This is the film", "film"));
+        if (title.Role != PlannedRole.Version)
+            actions.Add(new("This is another cut of the film…", "version"));
+        if (title.Role != PlannedRole.Extra)
+            actions.Add(new("This is an extra…", "folder"));
+        actions.Add(new("← Back", null));
+
+        switch (Ui.Menu($"Title {title.Title.Index} ({Durations.Format(title.Title.Duration)}):", actions))
+        {
+            case "toggle":
+                title.Ticked = !title.Ticked;
+                break;
+
+            case "rename":
+                var typed = AnsiConsole.Prompt(new TextPrompt<string>(title.Role == PlannedRole.Version ? "Label for this cut:" : "New name:")
+                    .DefaultValue(title.Name));
+                var name = FileNamer.ToSafeName(typed);
+                if (name.Length > 0)
+                {
+                    title.Name = name;
+                    title.Renamed = true;
+                }
+                break;
+
+            case "folder":
+                var kind = Ui.Menu("Which Jellyfin folder?", JellyfinLayout.AllKinds.Select(k => new Ui.Choice<ExtraKind>(JellyfinLayout.FolderName(k), k)));
+                plan.MakeExtra(title, kind);
+                break;
+
+            case "film":
+                plan.MakeFilm(title);
+                Ui.Info("The film's file is named after its folder, as Jellyfin expects.");
+                break;
+
+            case "version":
+                Ui.Info("Jellyfin shows cuts of a film as versions you can pick between, e.g. \"Theatrical Cut\" and \"Extended Cut\".");
+                var label = AnsiConsole.Prompt(new TextPrompt<string>("Label for this cut:").DefaultValue(title.Title.Resolution ?? "Extended Cut"));
+                var safeLabel = FileNamer.ToSafeName(label);
+                if (safeLabel.Length > 0)
+                {
+                    plan.MakeVersion(title, safeLabel);
+                    title.Renamed = true;
+                }
+                break;
+        }
+    }
+
+    /// <summary>Changes the film's folder: its name, the library it's in, or any folder at all.</summary>
+    private void ChangeDestination(AppSettings settings, RipPlan plan)
+    {
+        Ui.Step("Where it's saved");
+        while (true)
+        {
+            AnsiConsole.MarkupLine($"Save to  [bold]{Markup.Escape(plan.MovieFolder)}[/]");
+            var next = Ui.Menu("Change it?", [
+                new Ui.Choice<string>("Keep this folder", null),
+                new Ui.Choice<string>("Change the film folder's name", "rename"),
+                new Ui.Choice<string>("Use a different library folder…", "library"),
+                new Ui.Choice<string>("Browse for any folder…", "browse"),
+            ]);
+
+            switch (next)
+            {
+                case null:
+                    var alreadySaved = plan.UntickAlreadySaved();
+                    if (alreadySaved.Count > 0)
+                        Ui.Info($"{alreadySaved.Count} extra(s) are already in this folder, so they're unticked.");
+                    return;
+
+                case "rename":
+                    Ui.Info("The film's file is named after its folder, so Jellyfin finds it: \"Title (Year)\".");
+                    var parent = Path.GetDirectoryName(plan.MovieFolder) ?? plan.MovieFolder;
+                    var typed = AnsiConsole.Prompt(new TextPrompt<string>("Folder name:").DefaultValue(Path.GetFileName(plan.MovieFolder)));
+                    var safeName = FileNamer.ToSafeName(typed);
+                    if (safeName.Length > 0)
+                        plan.MovieFolder = Path.Combine(parent, safeName);
+                    break;
+
+                case "library":
+                    if (SwitchLibrary(settings) is { } library)
+                        plan.MovieFolder = Path.Combine(library, Path.GetFileName(plan.MovieFolder));
+                    break;
+
+                case "browse":
+                    var start = Directory.Exists(plan.MovieFolder) ? plan.MovieFolder : Path.GetDirectoryName(plan.MovieFolder);
+                    if (Ui.ChooseFolder("Choose the film's folder", start) is { } folder)
+                        plan.MovieFolder = folder;
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// When the film is already in the folder, asks what to do with this disc's copy. Returns
+    /// false to go back to the checklist.
+    /// </summary>
+    private static bool ResolveFilmAlreadySaved(RipPlan plan)
+    {
+        if (!plan.FilmAlreadySaved)
+            return true;
+
+        var film = plan.Film!;
+        var file = Path.GetFileName(plan.Paths()[film]);
+        var label = film.Title.Resolution ?? "Version 2";
+
+        Ui.Step("The film is already saved");
+        Ui.Warning($"{file} is already in {plan.MovieFolder}.");
+        switch (Ui.Menu("What should happen to this disc's copy?", [
+                    new Ui.Choice<string>("Don't rip the film; keep the one that's there", "skip"),
+                    new Ui.Choice<string>($"Keep both: save this one as \"{Path.GetFileNameWithoutExtension(file)} - {label}.mkv\" (Jellyfin shows them as versions)", "both"),
+                    new Ui.Choice<string>("Replace the one that's there", "replace"),
+                    new Ui.Choice<string>("← Back to the list", null),
+                ]))
+        {
+            case "skip":
+                film.Ticked = false;
+                return true;
+            case "both":
+                plan.KeepBothFilms();
+                return true;
+            case "replace":
+                if (!AnsiConsole.Confirm($"Replace {Markup.Escape(file)}? The old file is deleted once the new one is safely saved.", defaultValue: false))
+                    return false;
+                plan.ReplaceExistingFilm = true;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Shows what will be saved, as a tree, and asks to start.</summary>
+    private static bool ConfirmRip(RipPlan plan)
+    {
+        var ticked = plan.Ticked.OrderBy(t => t.Role).ThenBy(t => t.Title.Index).ToList();
+        if (ticked.Count == 0)
+        {
+            Ui.Info("Nothing is ticked.");
+            return false;
+        }
+
+        Ui.Step("Ready to rip");
+        var paths = plan.Paths();
+        var tree = new Tree($"[bold]{Markup.Escape(Path.GetFileName(plan.MovieFolder))}/[/]").Guide(TreeGuide.Line);
+        foreach (var title in ticked.Where(t => t.Role != PlannedRole.Extra))
+            tree.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey]{Durations.Format(title.Title.Duration)}[/]");
+        foreach (var folder in ticked.Where(t => t.Role == PlannedRole.Extra).GroupBy(t => t.Kind).OrderBy(g => JellyfinLayout.FolderName(g.Key)))
+        {
+            var node = tree.AddNode($"{Markup.Escape(JellyfinLayout.FolderName(folder.Key))}/");
+            foreach (var title in folder)
+                node.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey]{Durations.Format(title.Title.Duration)}[/]");
+        }
+
+        AnsiConsole.Write(tree);
+        Ui.Info($"{ticked.Count} title{(ticked.Count == 1 ? "" : "s")}, about {Ui.Size(plan.TickedBytes)}, written straight to {plan.MovieFolder}.");
+        Ui.Info("MakeMKV reads the disc's layout again before each title, so each one starts with a short pause.");
+        if (plan.ReplaceExistingFilm && plan.Film is { Ticked: true })
+            Ui.Warning("The film already in the folder will be replaced.");
+
+        return Ui.Menu("Start?", [
+            new Ui.Choice<string>("Start ripping", "start"),
+            new Ui.Choice<string>("← Back to the list", null),
+        ]) == "start";
+    }
+}

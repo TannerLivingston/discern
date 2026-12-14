@@ -1,0 +1,110 @@
+using Extras.Cli.FolderPicking;
+using Extras.Core.Paths;
+using Spectre.Console;
+
+namespace Extras.Cli;
+
+/// <summary>Small, consistent building blocks for talking to the user.</summary>
+internal static class Ui
+{
+    /// <summary>A labelled menu choice whose value may be "nothing" (e.g. "Search again").</summary>
+    public sealed record Choice<T>(string Label, T? Value);
+
+    /// <summary>Reports progress straight to an action, on whichever thread reports it.</summary>
+    public sealed class Callback<T>(Action<T> action) : IProgress<T>
+    {
+        public void Report(T value) => action(value);
+    }
+
+    /// <summary>"31.4 GB", "820 MB".</summary>
+    public static string Size(long bytes) =>
+        bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : $"{Math.Max(bytes, 0) / 1e6:0} MB";
+
+    public static void Title(string text) =>
+        AnsiConsole.Write(new Rule($"[bold]{Markup.Escape(text)}[/]").LeftJustified().RuleStyle("grey"));
+
+    public static void Step(string text)
+    {
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine($"[bold deepskyblue1]{Markup.Escape(text)}[/]");
+    }
+
+    public static void Info(string text) => AnsiConsole.MarkupLine($"[grey]{Markup.Escape(text)}[/]");
+
+    public static void Success(string text) => AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(text)}");
+
+    public static void Warning(string text) => AnsiConsole.MarkupLine($"[yellow]⚠ {Markup.Escape(text)}[/]");
+
+    public static void Error(string text) => AnsiConsole.MarkupLine($"[red]✗ {Markup.Escape(text)}[/]");
+
+    /// <summary>A pick-one menu (arrow keys and Enter). Labels are plain text.</summary>
+    public static T? Menu<T>(string question, IEnumerable<Choice<T>> choices)
+    {
+        var picked = AnsiConsole.Prompt(
+            new SelectionPrompt<Choice<T>>()
+                .Title(Markup.Escape(question))
+                .PageSize(15)
+                .MoreChoicesText("[grey](more below: use the arrow keys)[/]")
+                .UseConverter(choice => Markup.Escape(choice.Label))
+                .AddChoices(choices));
+        return picked.Value;
+    }
+
+    /// <summary>
+    /// Waits for Enter (returns false) or <paramref name="otherKey"/> (returns true); other keys are ignored.
+    /// </summary>
+    public static bool WaitForEnterOr(ConsoleKey otherKey)
+    {
+        while (true)
+        {
+            var key = AnsiConsole.Console.Input.ReadKey(intercept: true);
+            if (key is null || key.Value.Key == ConsoleKey.Enter)
+                return false;
+            if (key.Value.Key == otherKey)
+                return true;
+        }
+    }
+
+    /// <summary>
+    /// Asks for a folder with the system's folder window, or a typed path when no window can be
+    /// shown (e.g. over SSH). Returns null if the user cancels.
+    /// </summary>
+    public static string? ChooseFolder(string prompt, string? startFolder)
+    {
+        Info("Opening a folder window. It may appear behind this one.");
+        var result = FolderPicker.Pick(prompt, startFolder);
+
+        switch (result.Outcome)
+        {
+            case PickOutcome.Picked:
+                return result.Path;
+            case PickOutcome.Cancelled:
+                return null;
+            default:
+                Info($"Couldn't open a folder window: {result.Reason}.");
+                return AskForFolderPath(prompt);
+        }
+    }
+
+    /// <summary>A typed, pasted or dragged-in folder path, checked to exist. Blank cancels.</summary>
+    public static string? AskForFolderPath(string prompt)
+    {
+        Info("Type or paste the folder's path, or drag the folder onto this window, then press Enter. Leave it blank to cancel.");
+
+        var answer = AnsiConsole.Prompt(
+            new TextPrompt<string>($"{Markup.Escape(prompt)}:")
+                .AllowEmpty()
+                .Validate(text =>
+                {
+                    var path = NormalizePath(text);
+                    return path is null || Directory.Exists(path)
+                        ? ValidationResult.Success()
+                        : ValidationResult.Error("[red]Can't find that folder. If it's on your NAS, check the share is connected.[/]");
+                }));
+
+        return NormalizePath(answer);
+    }
+
+    public static string? NormalizePath(string? text) =>
+        PathInput.Normalize(text, OperatingSystem.IsWindows(), AppPaths.HomeDirectory);
+}

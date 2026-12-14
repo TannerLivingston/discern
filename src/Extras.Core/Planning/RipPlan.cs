@@ -1,0 +1,196 @@
+using Extras.Core.Matching;
+using Extras.Core.MakeMkv;
+using Extras.Core.Output;
+
+namespace Extras.Core.Planning;
+
+/// <summary>How a ticked title is saved.</summary>
+public enum PlannedRole
+{
+    /// <summary>"&lt;folder&gt;.mkv".</summary>
+    Film,
+
+    /// <summary>"&lt;folder&gt; - &lt;name&gt;.mkv": another cut, which Jellyfin shows as a version of the film.</summary>
+    Version,
+
+    /// <summary>"&lt;kind folder&gt;/&lt;name&gt;.mkv".</summary>
+    Extra,
+}
+
+/// <summary>One disc title in the plan: whether to rip it, and what to call it.</summary>
+public sealed class PlannedTitle
+{
+    internal PlannedTitle(TitleMatch match)
+    {
+        Match = match;
+        switch (match.Role)
+        {
+            case TitleRole.Film:
+                Role = PlannedRole.Film;
+                Ticked = true;
+                Name = match.Cut is { IsGeneric: false } cut ? cut.Label : "";
+                break;
+            case TitleRole.Version:
+                Role = PlannedRole.Version;
+                Ticked = true;
+                Name = match.Cut!.Label;
+                break;
+            case TitleRole.Extra:
+                Role = PlannedRole.Extra;
+                Ticked = !match.Extra!.IsStartupTrailer;
+                Name = match.Extra.Title;
+                Kind = JellyfinLayout.Classify(match.Extra);
+                break;
+            default:
+                Role = PlannedRole.Extra;
+                Ticked = false;
+                Name = match.Extra?.Title ?? $"Title {match.Title.Index}";
+                Kind = match.Extra is { } extra ? JellyfinLayout.Classify(extra) : ExtraKind.Other;
+                break;
+        }
+    }
+
+    public TitleMatch Match { get; }
+
+    public DiscTitle Title => Match.Title;
+
+    public bool Ticked { get; set; }
+
+    public PlannedRole Role { get; internal set; }
+
+    /// <summary>An extra's file name, or a version's label ("Extended Cut").</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>The Jellyfin folder, for extras.</summary>
+    public ExtraKind Kind { get; set; } = ExtraKind.Other;
+
+    /// <summary>True once the user has typed a name, so dvdcompare's lost letters no longer matter.</summary>
+    public bool Renamed { get; set; }
+
+    /// <summary>dvdcompare lost letters in this name (accents, curly apostrophes) and nobody has fixed it.</summary>
+    public bool NameNeedsChecking => Role == PlannedRole.Extra && Match.Extra is { HasUnreadableCharacters: true } && !Renamed;
+
+    /// <summary>Set when the planned file is already in the library, so it's left unticked.</summary>
+    public bool AlreadySaved { get; internal set; }
+}
+
+/// <summary>
+/// The titles on a disc, which to rip, and where each goes in the film's folder, laid out the
+/// way Jellyfin expects (<see cref="MovieLayout"/>).
+/// </summary>
+public sealed class RipPlan
+{
+    private RipPlan(string movieFolder, IReadOnlyList<PlannedTitle> titles, MatchResult match)
+    {
+        MovieFolder = movieFolder;
+        Titles = titles;
+        MatchResult = match;
+    }
+
+    public static RipPlan Create(MatchResult match, string movieFolder) =>
+        new(movieFolder, match.Titles.Select(m => new PlannedTitle(m)).ToList(), match);
+
+    public string MovieFolder { get; set; }
+
+    public IReadOnlyList<PlannedTitle> Titles { get; }
+
+    public MatchResult MatchResult { get; }
+
+    /// <summary>Set when the user chose to replace a film already in the folder.</summary>
+    public bool ReplaceExistingFilm { get; set; }
+
+    public IEnumerable<PlannedTitle> Ticked => Titles.Where(t => t.Ticked);
+
+    public long TickedBytes => Ticked.Sum(t => t.Title.SizeBytes);
+
+    public PlannedTitle? Film => Titles.FirstOrDefault(t => t.Role == PlannedRole.Film);
+
+    /// <summary>
+    /// Where every title would be saved. Ticked titles get their names first (the film, then
+    /// versions, then extras in disc order), so an unticked title never takes a ticked one's name.
+    /// </summary>
+    public IReadOnlyDictionary<PlannedTitle, string> Paths()
+    {
+        var layout = new MovieLayout(MovieFolder);
+        var paths = new Dictionary<PlannedTitle, string>();
+        foreach (var title in Titles.OrderBy(t => !t.Ticked).ThenBy(t => t.Role).ThenBy(t => t.Title.Index))
+        {
+            paths[title] = title.Role switch
+            {
+                PlannedRole.Film => layout.MainFeature(string.IsNullOrWhiteSpace(title.Name) || !HasOtherVersions(title) ? null : title.Name),
+                PlannedRole.Version => layout.MainFeature(string.IsNullOrWhiteSpace(title.Name) ? null : title.Name),
+                _ => layout.Extra(title.Name, title.Kind),
+            };
+        }
+
+        return paths;
+    }
+
+    /// <summary>The film's own name is plain unless other cuts sit beside it.</summary>
+    private bool HasOtherVersions(PlannedTitle film) => Titles.Any(t => t != film && t.Ticked && t.Role == PlannedRole.Version);
+
+    /// <summary>Makes <paramref name="title"/> the film. The previous film becomes an unticked extra.</summary>
+    public void MakeFilm(PlannedTitle title)
+    {
+        foreach (var other in Titles.Where(t => t != title && t.Role == PlannedRole.Film))
+        {
+            other.Role = PlannedRole.Extra;
+            other.Kind = ExtraKind.Other;
+            other.Name = $"Title {other.Title.Index}";
+            other.Ticked = false;
+        }
+
+        title.Role = PlannedRole.Film;
+        title.Name = "";
+        title.Ticked = true;
+    }
+
+    /// <summary>Makes <paramref name="title"/> another cut of the film, labelled e.g. "Extended Cut".</summary>
+    public void MakeVersion(PlannedTitle title, string label)
+    {
+        title.Role = PlannedRole.Version;
+        title.Name = label;
+        title.Ticked = true;
+    }
+
+    /// <summary>Makes <paramref name="title"/> an extra in the given Jellyfin folder.</summary>
+    public void MakeExtra(PlannedTitle title, ExtraKind kind)
+    {
+        if (title.Role != PlannedRole.Extra && string.IsNullOrWhiteSpace(title.Name))
+            title.Name = $"Title {title.Title.Index}";
+        title.Role = PlannedRole.Extra;
+        title.Kind = kind;
+    }
+
+    /// <summary>
+    /// Unticks extras whose file is already in the library (e.g. the same disc ripped before),
+    /// and returns them. The film is left for the user to decide.
+    /// </summary>
+    public IReadOnlyList<PlannedTitle> UntickAlreadySaved()
+    {
+        var paths = Paths();
+        var saved = Titles.Where(t => t.Ticked && t.Role != PlannedRole.Film && File.Exists(paths[t])).ToList();
+        foreach (var title in saved)
+        {
+            title.Ticked = false;
+            title.AlreadySaved = true;
+        }
+
+        return saved;
+    }
+
+    /// <summary>True when the film is ticked and a file already has its name.</summary>
+    public bool FilmAlreadySaved => Film is { Ticked: true } film && File.Exists(Paths()[film]);
+
+    /// <summary>
+    /// Keeps the film already in the folder and saves this one beside it as a Jellyfin version,
+    /// labelled by resolution ("1080p") when known.
+    /// </summary>
+    public void KeepBothFilms()
+    {
+        if (Film is not { } film)
+            return;
+        film.Role = PlannedRole.Version;
+        film.Name = film.Title.Resolution ?? "Version 2";
+    }
+}

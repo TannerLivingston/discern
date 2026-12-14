@@ -1,0 +1,87 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Extras.Core.Settings;
+
+public sealed class AppSettings
+{
+    /// <summary>How many library folders to remember.</summary>
+    public const int MaxRecentLibraries = 5;
+
+    /// <summary>Where makemkvcon is, if not where MakeMKV normally installs it.</summary>
+    public string? MakeMkvPath { get; set; }
+
+    /// <summary>The library folder in use, e.g. "/Volumes/media/Movies". Each film gets a folder inside it.</summary>
+    public string? LibraryFolder { get; set; }
+
+    /// <summary>
+    /// Library folders used before, most recent first, including the current one. Lets you switch
+    /// between e.g. Movies and TV Shows with one pick.
+    /// </summary>
+    public List<string> RecentLibraryFolders { get; set; } = [];
+
+    /// <summary>The remembered library folders other than the current one, most recent first.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> OtherLibraries =>
+        RecentLibraryFolders.Where(folder => LibraryFolder is null || !SamePath(folder, LibraryFolder)).ToList();
+
+    /// <summary>Makes <paramref name="folder"/> the current library and the most recent one.</summary>
+    public void UseLibrary(string folder)
+    {
+        LibraryFolder = folder;
+        RecentLibraryFolders.RemoveAll(existing => SamePath(existing, folder));
+        RecentLibraryFolders.Insert(0, folder);
+        if (RecentLibraryFolders.Count > MaxRecentLibraries)
+            RecentLibraryFolders.RemoveRange(MaxRecentLibraries, RecentLibraryFolders.Count - MaxRecentLibraries);
+    }
+
+    /// <summary>Settings saved before recent folders existed only have <see cref="LibraryFolder"/>.</summary>
+    internal void Upgrade()
+    {
+        if (LibraryFolder is not null && !RecentLibraryFolders.Any(folder => SamePath(folder, LibraryFolder)))
+            RecentLibraryFolders.Insert(0, LibraryFolder);
+    }
+
+    // macOS and Windows file systems ignore case by default; Linux doesn't.
+    private static bool SamePath(string a, string b) => string.Equals(
+        a.TrimEnd('/', '\\'),
+        b.TrimEnd('/', '\\'),
+        OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>Loads and saves <see cref="AppSettings"/> as settings.json in the given folder.</summary>
+public sealed class SettingsStore(string directory)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    public string FilePath { get; } = Path.Combine(directory, "settings.json");
+
+    /// <summary>Returns defaults when the file is missing or unreadable.</summary>
+    public AppSettings Load()
+    {
+        AppSettings settings;
+        try
+        {
+            settings = File.Exists(FilePath)
+                ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions) ?? new AppSettings()
+                : new AppSettings();
+        }
+        catch (JsonException)
+        {
+            settings = new AppSettings();
+        }
+
+        settings.Upgrade();
+        return settings;
+    }
+
+    public void Save(AppSettings settings)
+    {
+        Directory.CreateDirectory(directory);
+
+        // Write a temporary file and swap it in, so a crash never leaves half a settings file.
+        var temporary = FilePath + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(settings, JsonOptions));
+        File.Move(temporary, FilePath, overwrite: true);
+    }
+}

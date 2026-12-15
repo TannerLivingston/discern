@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Extras.Core.Output;
 
 /// <summary>
@@ -23,14 +25,19 @@ namespace Extras.Core.Output;
 /// One gap remains: on a network share, the check for an existing file and the rename may be two
 /// separate steps, so another program would have to create that exact name in between.
 /// </summary>
-public sealed class LibraryWriter : IDisposable
+public sealed partial class LibraryWriter : IDisposable
 {
     public const string StagingFolderName = ".ripping";
 
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
+    /// <summary>How recently an earlier run's files must have changed for it to count as possibly still ripping.</summary>
+    public static readonly TimeSpan InUseWindow = TimeSpan.FromMinutes(2);
+
     private readonly List<string> _titleFolders = [];
+    private readonly Lock _gate = new();
+    private bool _closed;
 
     private LibraryWriter(string movieFolder, string runFolder)
     {
@@ -83,13 +90,17 @@ public sealed class LibraryWriter : IDisposable
     /// </summary>
     public string NewTitleFolder(int titleIndex)
     {
-        var path = Path.Combine(RunFolder, $"title-{titleIndex}");
-        for (var n = 2; Directory.Exists(path) || File.Exists(path); n++)
-            path = Path.Combine(RunFolder, $"title-{titleIndex}-{n}");
+        lock (_gate)
+        {
+            ThrowIfClosed();
+            var path = Path.Combine(RunFolder, $"title-{titleIndex}");
+            for (var n = 2; Directory.Exists(path) || File.Exists(path); n++)
+                path = Path.Combine(RunFolder, $"title-{titleIndex}-{n}");
 
-        Directory.CreateDirectory(path);
-        _titleFolders.Add(path);
-        return path;
+            Directory.CreateDirectory(path);
+            _titleFolders.Add(path);
+            return path;
+        }
     }
 
     /// <summary>
@@ -98,14 +109,18 @@ public sealed class LibraryWriter : IDisposable
     /// </summary>
     public string SingleRipIn(string titleFolder)
     {
-        var folder = OwnTitleFolder(titleFolder);
-        var files = Directory.GetFiles(folder, "*.mkv");
-        return files.Length switch
+        lock (_gate)
         {
-            1 => files[0],
-            0 => throw new LibraryWriteException("MakeMKV didn't produce a file for this title."),
-            _ => throw new LibraryWriteException($"MakeMKV produced {files.Length} files for one title, so it isn't clear which is which. Nothing was renamed."),
-        };
+            ThrowIfClosed();
+            var folder = OwnTitleFolder(titleFolder);
+            var files = Directory.GetFiles(folder, "*.mkv");
+            return files.Length switch
+            {
+                1 => files[0],
+                0 => throw new LibraryWriteException("MakeMKV didn't produce a file for this title."),
+                _ => throw new LibraryWriteException($"MakeMKV produced {files.Length} files for one title, so it isn't clear which is which. Nothing was renamed."),
+            };
+        }
     }
 
     /// <summary>
@@ -116,16 +131,20 @@ public sealed class LibraryWriter : IDisposable
     /// </summary>
     public string PlaceAvoidingClash(string stagedFile, string path)
     {
-        var (from, to) = CheckMove(stagedFile, path);
-        var directory = Path.GetDirectoryName(to)!;
-        var name = Path.GetFileNameWithoutExtension(to);
-        var extension = Path.GetExtension(to);
-
-        for (var n = 2; ; n++)
+        lock (_gate)
         {
-            if (TryMove(from, to))
-                return to;
-            to = Path.Combine(directory, $"{name} ({n}){extension}");
+            ThrowIfClosed();
+            var (from, to) = CheckMove(stagedFile, path);
+            var directory = Path.GetDirectoryName(to)!;
+            var name = Path.GetFileNameWithoutExtension(to);
+            var extension = Path.GetExtension(to);
+
+            for (var n = 2; ; n++)
+            {
+                if (TryMove(from, to))
+                    return to;
+                to = Path.Combine(directory, $"{name} ({n}){extension}");
+            }
         }
     }
 
@@ -136,8 +155,12 @@ public sealed class LibraryWriter : IDisposable
     /// </summary>
     public string? TryPlaceExactly(string stagedFile, string path)
     {
-        var (from, to) = CheckMove(stagedFile, path);
-        return TryMove(from, to) ? to : null;
+        lock (_gate)
+        {
+            ThrowIfClosed();
+            var (from, to) = CheckMove(stagedFile, path);
+            return TryMove(from, to) ? to : null;
+        }
     }
 
     /// <summary>
@@ -148,69 +171,163 @@ public sealed class LibraryWriter : IDisposable
     /// </summary>
     public string ReplaceFilm(string stagedFile, string path)
     {
-        var (from, to) = CheckMove(stagedFile, path);
-        if (!File.Exists(to))
-            return TryMove(from, to) ? to : throw new LibraryWriteException($"Couldn't save to {to}: something with that name is in the way.");
-
-        Directory.CreateDirectory(ReplacedFolder);
-        var aside = Path.Combine(ReplacedFolder, Path.GetFileName(to));
-        for (var n = 2; File.Exists(aside); n++)
-            aside = Path.Combine(ReplacedFolder, $"{n} {Path.GetFileName(to)}");
-
-        MoveFile(to, aside);
-        try
+        lock (_gate)
         {
-            MoveFile(from, to);
-        }
-        catch
-        {
+            ThrowIfClosed();
+            var (from, to) = CheckMove(stagedFile, path);
+            if (!File.Exists(to))
+                return TryMove(from, to) ? to : throw new LibraryWriteException($"Couldn't save to {to}: something with that name is in the way.");
+
+            Directory.CreateDirectory(ReplacedFolder);
+            var aside = Path.Combine(ReplacedFolder, Path.GetFileName(to));
+            for (var n = 2; File.Exists(aside); n++)
+                aside = Path.Combine(ReplacedFolder, $"{n} {Path.GetFileName(to)}");
+
+            MoveFile(to, aside);
             try
             {
-                MoveFile(aside, to);
+                MoveFile(from, to);
             }
-            catch (Exception restoreFailure)
+            catch
             {
-                throw new LibraryWriteException(
-                    $"Couldn't replace {to}, or put the old file back. The old file is safe in {aside}.", restoreFailure);
+                try
+                {
+                    MoveFile(aside, to);
+                }
+                catch (Exception restoreFailure)
+                {
+                    throw new LibraryWriteException(
+                        $"Couldn't replace {to}, or put the old file back. The old file is safe in {aside}.", restoreFailure);
+                }
+
+                throw;
             }
 
-            throw;
+            File.Delete(aside);
+            return to;
         }
-
-        File.Delete(aside);
-        return to;
     }
 
     /// <summary>Deletes a rip that isn't wanted (e.g. a film the user chose to skip). Only files in this run's title folders.</summary>
     public void Discard(string stagedFile)
     {
-        File.Delete(OwnStagedFile(stagedFile));
+        lock (_gate)
+        {
+            ThrowIfClosed();
+            File.Delete(OwnStagedFile(stagedFile));
+        }
     }
 
     /// <summary>
     /// Removes this run's staging: the files left in its title folders (partial or skipped rips),
     /// then each folder if it's empty. Placed files are untouched, and so is any file set aside in
-    /// <c>replaced</c>. Other runs' staging folders are left alone. Never throws.
+    /// <c>replaced</c>. Other runs' staging folders are left alone. Never throws. Safe to call from
+    /// another thread while a title is being placed (e.g. when the app is closed mid-rip): it waits
+    /// for that move to finish, and nothing more is saved afterwards.
     /// </summary>
     public void Dispose()
     {
-        foreach (var folder in _titleFolders)
+        lock (_gate)
         {
-            try
+            if (_closed)
+                return;
+            _closed = true;
+
+            foreach (var folder in _titleFolders)
             {
-                foreach (var file in Directory.EnumerateFiles(folder))
-                    File.Delete(file);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
+                try
+                {
+                    foreach (var file in Directory.EnumerateFiles(folder))
+                        File.Delete(file);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                }
+
+                DeleteIfEmpty(folder);
             }
 
-            DeleteIfEmpty(folder);
+            DeleteIfEmpty(ReplacedFolder);
+            DeleteIfEmpty(RunFolder);
+            DeleteIfEmpty(StagingRoot);
+        }
+    }
+
+    /// <summary>
+    /// Other runs' staging folders in this film's <c>.ripping</c> folder: what a run left behind
+    /// when the app couldn't clean up (force-quit, a power cut, a crash).
+    /// </summary>
+    public IReadOnlyList<LeftoverRun> FindLeftovers()
+    {
+        if (!Directory.Exists(StagingRoot))
+            return [];
+
+        var leftovers = new List<LeftoverRun>();
+        foreach (var run in Directory.EnumerateDirectories(StagingRoot))
+        {
+            if (!IsEarlierRun(run))
+                continue;
+
+            var files = TitleFoldersOf(run).SelectMany(Directory.EnumerateFiles).Select(f => new FileInfo(f)).ToList();
+            var replaced = Path.Combine(run, "replaced");
+            var setAside = Directory.Exists(replaced) ? Directory.GetFiles(replaced) : [];
+            var lastWritten = files.Select(f => f.LastWriteTime).DefaultIfEmpty(Directory.GetLastWriteTime(run)).Max();
+            leftovers.Add(new LeftoverRun(run, files.Select(f => f.FullName).ToList(), files.Sum(f => f.Length), lastWritten, setAside));
         }
 
-        DeleteIfEmpty(ReplacedFolder);
-        DeleteIfEmpty(RunFolder);
-        DeleteIfEmpty(StagingRoot);
+        return leftovers;
+    }
+
+    /// <summary>
+    /// Deletes an earlier run's unfinished rips: only files in its title folders, then those
+    /// folders and the run's folder if they're empty. A film set aside in its <c>replaced</c>
+    /// folder is kept. Refuses if the run's files changed recently, since another copy of the app
+    /// may still be ripping into them.
+    /// </summary>
+    public void DeleteLeftover(LeftoverRun leftover)
+    {
+        lock (_gate)
+        {
+            var run = Path.GetFullPath(leftover.Folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!IsEarlierRun(run))
+                throw new LibraryWriteException($"Not an earlier run's staging folder: {run}");
+
+            var titleFolders = TitleFoldersOf(run).ToList();
+            var files = titleFolders.SelectMany(Directory.EnumerateFiles).ToList();
+            if (files.Any(f => DateTime.Now - File.GetLastWriteTime(f) < InUseWindow))
+                throw new LibraryWriteException("Those files changed in the last few minutes, so another rip may still be using them. They were left alone.");
+
+            foreach (var file in files)
+                File.Delete(file);
+            foreach (var folder in titleFolders)
+                DeleteIfEmpty(folder);
+            DeleteIfEmpty(Path.Combine(run, "replaced"));
+            DeleteIfEmpty(run);
+        }
+    }
+
+    /// <summary>A folder in <c>.ripping</c> named the way runs are named, other than this run's.</summary>
+    private bool IsEarlierRun(string folder)
+    {
+        var path = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return string.Equals(Path.GetDirectoryName(path), StagingRoot, PathComparison)
+            && RunFolderName().IsMatch(Path.GetFileName(path))
+            && !string.Equals(path, RunFolder, PathComparison);
+    }
+
+    private static IEnumerable<string> TitleFoldersOf(string run) =>
+        Directory.EnumerateDirectories(run).Where(folder => TitleFolderName().IsMatch(Path.GetFileName(folder)));
+
+    [GeneratedRegex(@"^\d{8}-\d{6}-[0-9a-f]{4}$")]
+    private static partial Regex RunFolderName();
+
+    [GeneratedRegex(@"^title-\d+(-\d+)?$")]
+    private static partial Regex TitleFolderName();
+
+    private void ThrowIfClosed()
+    {
+        if (_closed)
+            throw new LibraryWriteException("The app is closing, so nothing more is saved.");
     }
 
     /// <summary>Deletes a folder only if it's empty; anything still inside keeps it.</summary>
@@ -284,3 +401,15 @@ public sealed class LibraryWriter : IDisposable
 }
 
 public sealed class LibraryWriteException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>What an earlier run left in the film's <c>.ripping</c> folder.</summary>
+/// <param name="Folder">That run's staging folder.</param>
+/// <param name="Files">Files in its title folders: rips that were cut short or never placed.</param>
+/// <param name="Bytes">Their total size.</param>
+/// <param name="LastWritten">When any of them last changed.</param>
+/// <param name="SetAside">A film moved aside during a replace that didn't finish. Never deleted.</param>
+public sealed record LeftoverRun(string Folder, IReadOnlyList<string> Files, long Bytes, DateTime LastWritten, IReadOnlyList<string> SetAside)
+{
+    /// <summary>Changed so recently that another copy of the app may still be ripping into it.</summary>
+    public bool MayBeInUse => DateTime.Now - LastWritten < LibraryWriter.InUseWindow;
+}

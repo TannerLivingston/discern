@@ -19,6 +19,7 @@ public class FileNamerTests
     [InlineData("Star Wars: Behind the Magic", "Star Wars - Behind the Magic")]
     [InlineData("What? Why* <Now>", "What Why Now")]
     [InlineData("And Then...", "And Then")]
+    [InlineData("Marketing E.T.", "Marketing E.T.")]
     [InlineData("   ", "")]
     public void Cleans_titles_for_display_and_file_names(string title, string expected)
     {

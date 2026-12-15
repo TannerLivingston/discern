@@ -18,6 +18,8 @@ public partial class FileWriteRulesTests
         ["src/Extras.Core/Settings/SettingsStore.cs"] = ["File.WriteAllText", "File.Move"],
         // Cached dvdcompare pages, in the app's own cache folder.
         ["src/Extras.Core/DvdCompare/DvdCompareClient.cs"] = ["File.WriteAllTextAsync"],
+        // TheDiscDB's answers for discs it knows, in the app's own cache folder.
+        ["src/Extras.Core/TheDiscDb/TheDiscDbClient.cs"] = ["File.WriteAllTextAsync"],
         // makemkvcon's output, saved as .txt logs in the app's own cache folder; old logs are pruned there.
         ["src/Extras.Core/Diagnostics/RunLog.cs"] = ["File.WriteAllLines", "File.Delete"],
         // TagLib.File.Create opens an .mkv to read its length. TagLib only writes on Save(), which is never called.
@@ -37,7 +39,7 @@ public partial class FileWriteRulesTests
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
         {
-            if (File.Exists(Path.Combine(folder.FullName, "DvdExtrasRipper.slnx")))
+            if (File.Exists(Path.Combine(folder.FullName, "Discern.slnx")))
                 return folder.FullName;
         }
 

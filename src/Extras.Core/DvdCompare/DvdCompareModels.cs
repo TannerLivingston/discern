@@ -1,3 +1,5 @@
+using Extras.Core.Matching;
+
 namespace Extras.Core.DvdCompare;
 
 /// <summary>One film/format entry from a dvdcompare.net search.</summary>
@@ -12,7 +14,7 @@ public sealed record DvdCompareSearchResult(string RawTitle, string Href, string
 }
 
 /// <summary>One edition on a comparison page (region, distributor, year), its extras and its cuts of the film.</summary>
-public sealed record DvdRelease(string Name, IReadOnlyList<DvdExtra> Extras, IReadOnlyList<FilmVersion> FilmVersions)
+public sealed record DvdRelease(string Name, IReadOnlyList<ListedExtra> Extras, IReadOnlyList<FilmVersion> FilmVersions)
 {
     /// <summary>
     /// Different cuts of the film that sit together on one disc ("Theatrical Cut" and "Extended Cut"),
@@ -40,34 +42,6 @@ public sealed record FilmVersion(string Label, TimeSpan? Duration, string? Disc)
 
     /// <summary>"The Film" and the like say nothing about which cut it is.</summary>
     public bool IsGeneric => GenericLabels.Contains(Label);
-}
-
-/// <summary>A timed extra listed on dvdcompare.net.</summary>
-/// <param name="Title">Cleaned up for display and for use as a file name.</param>
-/// <param name="RawTitle">As dvdcompare lists it (entities decoded, leading dashes removed).</param>
-/// <param name="Duration">Running time as listed.</param>
-/// <param name="Depth">Nesting level: 0 for no leading dash, 1 for "- ", 2 for "-- ", and so on.</param>
-/// <param name="Disc">The disc heading it appears under, e.g. "DISC ONE (Blu-ray)".</param>
-/// <param name="Section">The nearest untimed heading above it, e.g. "Extras (with Play All)" or "Start-up Trailers".</param>
-/// <param name="ParentTitle">For nested items (such as individual deleted scenes), the extra they belong to.</param>
-public sealed record DvdExtra(
-    string Title,
-    string RawTitle,
-    TimeSpan Duration,
-    int Depth,
-    string? Disc,
-    string? Section,
-    string? ParentTitle)
-{
-    /// <summary>
-    /// dvdcompare serves some accented letters and curly apostrophes as U+FFFD (the "�" replacement
-    /// character), so the original letter is lost. Such names need a human to check them.
-    /// </summary>
-    public bool HasUnreadableCharacters => RawTitle.Contains('�');
-
-    /// <summary>Trailers for other films that play when the disc starts. Rarely worth ripping.</summary>
-    public bool IsStartupTrailer =>
-        Section is not null && Section.Contains("start-up", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>A dvdcompare.net request failed, with a message fit to show the user.</summary>

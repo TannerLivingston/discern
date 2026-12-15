@@ -28,7 +28,7 @@ public sealed partial class DvdCompareClient : IDisposable
             BaseAddress = BaseUri,
             Timeout = TimeSpan.FromSeconds(30),
         };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("DvdExtrasRipper/0.1");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Discern/0.1");
         _cacheDirectory = cacheDirectory;
     }
 

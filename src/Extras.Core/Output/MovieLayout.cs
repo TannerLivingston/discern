@@ -36,7 +36,7 @@ public sealed class MovieLayout
     /// </summary>
     public string MainFeature(string? version = null)
     {
-        var label = version is null ? "" : FileNamer.ToSafeName(version);
+        var label = version is null ? "" : FileNamer.ToSafeFileStem(version);
         var path = PathFor(MovieFolder, label.Length == 0 ? FolderName : $"{FolderName} - {label}");
         if (_planned.Add(path))
             return path;
@@ -54,7 +54,7 @@ public sealed class MovieLayout
     public string Extra(string title, ExtraKind kind)
     {
         var folder = Path.Combine(MovieFolder, JellyfinLayout.FolderName(kind));
-        var name = FileNamer.ToSafeName(title);
+        var name = FileNamer.ToSafeFileStem(title);
         if (name.Length == 0)
             name = "Extra";
 

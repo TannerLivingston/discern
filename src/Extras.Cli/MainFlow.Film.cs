@@ -59,13 +59,16 @@ internal sealed partial class MainFlow
                 continue;
             }
 
+            // "Search again" sits at the top, and Esc picks it, so it's never pages away; the
+            // highlight still starts on the first match.
             const string manual = "\0manual";
-            var choices = results
-                .Select(r => new Ui.Choice<string>(Describe(r), r.Href))
-                .Append(new Ui.Choice<string>("↺ Search again", null))
+            var searchAgain = new Ui.Choice<string>("↺ Search again (or press Esc)", null);
+            var matches = results.Select(r => new Ui.Choice<string>(Describe(r), r.Href)).ToList();
+            var choices = matches
+                .Prepend(searchAgain)
                 .Append(new Ui.Choice<string>("None of these: carry on without dvdcompare", manual));
 
-            var picked = Ui.Menu($"{results.Count} match(es). Which one is your disc?", choices);
+            var picked = Ui.Menu($"{results.Count} match(es). Which one is your disc? Esc searches again.", choices, onEscape: searchAgain, selected: matches[0]);
             if (picked == manual)
                 return AskForFilmName(title);
             if (results.FirstOrDefault(r => r.Href == picked) is { } result)
@@ -91,7 +94,8 @@ internal sealed partial class MainFlow
 
     /// <summary>
     /// Lists the film's editions, the ones whose extras best match this disc first, so the
-    /// right edition is usually at the top.
+    /// right edition is usually at the top. Returns <see cref="BackToSearch"/> if the user wants
+    /// a different film, and null if they quit.
     /// </summary>
     private async Task<DvdRelease?> PickReleaseAsync(ChosenFilm film, DiscInfo disc, CancellationToken cancellationToken)
     {
@@ -108,6 +112,7 @@ internal sealed partial class MainFlow
             Ui.Error(e.Message);
             return Ui.Menu("What now?", [
                 new Ui.Choice<DvdRelease>("Carry on without dvdcompare (name the titles yourself)", NoListing),
+                new Ui.Choice<DvdRelease>("← Pick a different film", BackToSearch),
                 new Ui.Choice<DvdRelease>("Quit", null),
             ]);
         }
@@ -135,10 +140,11 @@ internal sealed partial class MainFlow
         else
             Ui.Info("None of these editions' extras match your disc's titles by length. Pick the one matching your disc's case; you can name the titles yourself.");
 
-        var release = Ui.Menu(
-            $"{releases.Count} editions:",
-            scored.Select(r => new Ui.Choice<DvdRelease>($"{r.Release.Name}  ({Found(r.Match)})", r.Release)))!;
-        Ui.Success(release.Name);
+        var back = new Ui.Choice<DvdRelease>("← Pick a different film (or press Esc)", BackToSearch);
+        var editions = scored.Select(r => new Ui.Choice<DvdRelease>($"{r.Release.Name}  ({Found(r.Match)})", r.Release)).ToList();
+        var release = Ui.Menu($"{releases.Count} editions:", editions.Prepend(back), onEscape: back, selected: editions[0])!;
+        if (!ReferenceEquals(release, BackToSearch))
+            Ui.Success(release.Name);
         return release;
 
         static string Found(MatchResult match) =>

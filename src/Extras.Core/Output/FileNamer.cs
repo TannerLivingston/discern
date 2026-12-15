@@ -55,7 +55,7 @@ public static partial class FileNamer
         text = QuotingSingleQuotes().Replace(text, "");
         text = text.Replace('’', '\'').Replace('‘', '\'');
         text = FeaturetteLabel().Replace(text, "");
-        return ToSafeName(text);
+        return ToSafeFileStem(text);
     }
 
     /// <summary>"The Northman (2022)": the movie folder name Jellyfin and Plex expect.</summary>
@@ -73,6 +73,27 @@ public static partial class FileNamer
 
         if (WindowsReservedNames.Contains(name))
             name += "_";
+
+        return name;
+    }
+
+    /// <summary>
+    /// Like <see cref="ToSafeName"/>, for the part of a file name before its extension. A single
+    /// closing dot stays, since it's often part of the name ("E.T.") and ".mkv" follows it, so
+    /// Windows accepts it. An ellipsis ("And Then...") still goes.
+    /// </summary>
+    public static string ToSafeFileStem(string text)
+    {
+        var name = Colon().Replace(text ?? "", " - ");
+        name = InvalidCharacters().Replace(name, "");
+        name = Whitespace().Replace(name, " ").Trim();
+        name = name.EndsWith("..", StringComparison.Ordinal) ? name.TrimEnd('.', ' ') : name.TrimEnd(' ');
+        name = name.Trim('-', ' ');
+        if (name.Trim('.').Length == 0)
+            return "";
+
+        if (WindowsReservedNames.Contains(name.TrimEnd('.')))
+            name = name.TrimEnd('.') + "_";
 
         return name;
     }

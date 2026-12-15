@@ -340,4 +340,111 @@ public class LibraryWriterTests : IDisposable
         Assert.Equal("another run's rip", File.ReadAllText(other));
         Assert.False(Directory.Exists(writer.RunFolder));
     }
+
+    // Closing the app mid-rip
+
+    [Fact]
+    public void Once_closed_nothing_more_is_saved_and_closing_again_is_harmless()
+    {
+        var writer = LibraryWriter.Start(_movie);
+        var staged = Rip(writer, 4, "extra");
+
+        writer.Dispose();
+        writer.Dispose();
+
+        Assert.Throws<LibraryWriteException>(() => writer.PlaceAvoidingClash(staged, InMovie("featurettes", "Late.mkv")));
+        Assert.Throws<LibraryWriteException>(() => writer.NewTitleFolder(5));
+        Assert.False(File.Exists(InMovie("featurettes", "Late.mkv")));
+    }
+
+    [Fact]
+    public async Task Closing_from_another_thread_waits_for_a_move_in_progress()
+    {
+        var writer = LibraryWriter.Start(_movie);
+        var staged = Rip(writer, 4, "extra");
+        using var moving = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        writer.MoveFile = (from, to) =>
+        {
+            moving.Set();
+            release.Wait();
+            File.Move(from, to);
+        };
+
+        var place = Task.Run(() => writer.PlaceAvoidingClash(staged, InMovie("featurettes", "Extra.mkv")));
+        moving.Wait();
+        var close = Task.Run(writer.Dispose);
+
+        Assert.NotSame(close, await Task.WhenAny(close, Task.Delay(300)));
+        release.Set();
+        Assert.Same(close, await Task.WhenAny(close, Task.Delay(TimeSpan.FromSeconds(5))));
+        Assert.Equal("extra", File.ReadAllText(await place));
+    }
+
+    // What earlier runs left behind
+
+    private string EarlierRun(string name, string file, string content, TimeSpan age)
+    {
+        var path = InMovie(LibraryWriter.StagingFolderName, name, file);
+        Write(path, content);
+        File.SetLastWriteTime(path, DateTime.Now - age);
+        return path;
+    }
+
+    [Fact]
+    public void Finds_what_earlier_runs_left_but_not_this_runs_files_or_strangers()
+    {
+        var partial = EarlierRun("20261201-120000-dead", Path.Combine("title-0", "B1_t00.mkv"), "half a film", TimeSpan.FromHours(3));
+        var stranger = EarlierRun("someone else's folder", "notes.txt", "not ours", TimeSpan.FromHours(3));
+        using var writer = LibraryWriter.Start(_movie);
+        Rip(writer, 2, "this run's rip");
+
+        var leftover = Assert.Single(writer.FindLeftovers());
+
+        Assert.Equal([partial], leftover.Files);
+        Assert.Equal("half a film".Length, leftover.Bytes);
+        Assert.False(leftover.MayBeInUse);
+        Assert.True(File.Exists(stranger));
+    }
+
+    [Fact]
+    public void Deleting_a_leftover_removes_its_partial_rips_but_keeps_a_film_set_aside()
+    {
+        var partial = EarlierRun("20261201-120000-dead", Path.Combine("title-0", "B1_t00.mkv"), "half a film", TimeSpan.FromHours(3));
+        var setAside = EarlierRun("20261201-120000-dead", Path.Combine("replaced", "The Northman (2022).mkv"), "the old film", TimeSpan.FromHours(3));
+        using var writer = LibraryWriter.Start(_movie);
+
+        var leftover = Assert.Single(writer.FindLeftovers());
+        Assert.Equal([setAside], leftover.SetAside);
+        writer.DeleteLeftover(leftover);
+
+        Assert.False(File.Exists(partial));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(partial)));
+        Assert.Equal("the old film", File.ReadAllText(setAside));
+    }
+
+    [Fact]
+    public void A_leftover_still_being_written_is_not_deleted()
+    {
+        var partial = EarlierRun("20261201-120000-dead", Path.Combine("title-0", "B1_t00.mkv"), "still growing", TimeSpan.FromSeconds(10));
+        using var writer = LibraryWriter.Start(_movie);
+
+        var leftover = Assert.Single(writer.FindLeftovers());
+
+        Assert.True(leftover.MayBeInUse);
+        Assert.Throws<LibraryWriteException>(() => writer.DeleteLeftover(leftover));
+        Assert.True(File.Exists(partial));
+    }
+
+    [Fact]
+    public void Refuses_to_delete_this_runs_own_folder_or_anything_outside_staging_as_a_leftover()
+    {
+        using var writer = LibraryWriter.Start(_movie);
+        var extra = InMovie("featurettes", "Kept.mkv");
+        Write(extra, "a saved extra");
+
+        Assert.Throws<LibraryWriteException>(() => writer.DeleteLeftover(new LeftoverRun(writer.RunFolder, [], 0, DateTime.MinValue, [])));
+        Assert.Throws<LibraryWriteException>(() => writer.DeleteLeftover(new LeftoverRun(InMovie("featurettes"), [extra], 1, DateTime.MinValue, [])));
+        Assert.True(File.Exists(extra));
+    }
 }

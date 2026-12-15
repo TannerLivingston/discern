@@ -1,0 +1,73 @@
+using Extras.Core.MakeMkv;
+using Extras.Core.TheDiscDb;
+using Spectre.Console;
+
+namespace Extras.Cli;
+
+internal sealed partial class MainFlow
+{
+    /// <summary>
+    /// The first stop: looks this exact disc up on TheDiscDB by its fingerprint, which names
+    /// every title with nothing to search for. Returns the disc's entry when it's found and the
+    /// user wants its names, or null to find the film on dvdcompare instead.
+    /// </summary>
+    private async Task<KnownDisc?> LookUpDiscAsync(OpticalDrive drive, CancellationToken cancellationToken)
+    {
+        Ui.Step("Look the disc up on TheDiscDB");
+
+        var fingerprint = await AnsiConsole.Status().StartAsync(
+            "Reading the disc's fingerprint…", _ => ReadFingerprintAsync(drive, cancellationToken));
+        if (fingerprint is null)
+        {
+            Ui.Info("Couldn't read the disc's files to look it up, so you'll find the film on dvdcompare.net instead.");
+            return null;
+        }
+
+        IReadOnlyList<KnownDisc> found;
+        try
+        {
+            found = await AnsiConsole.Status().StartAsync(
+                "Looking the disc up on TheDiscDB…", _ => theDiscDb.FindAsync(fingerprint, cancellationToken));
+        }
+        catch (TheDiscDbException e)
+        {
+            Ui.Warning($"{e.Message} You'll find the film on dvdcompare.net instead.");
+            return null;
+        }
+
+        if (found.Count == 0)
+        {
+            Ui.Info("This disc isn't in TheDiscDB yet, so you'll find the film on dvdcompare.net instead.");
+            return null;
+        }
+
+        var known = found.Count == 1
+            ? found[0]
+            : Ui.Menu("TheDiscDB lists this disc more than once. Which is yours?",
+                found.Select(d => new Ui.Choice<KnownDisc>($"{d.Film.DisplayName} · {d.Describe}", d)))!;
+
+        Ui.Success($"{known.Film.DisplayName} · {known.Describe}");
+        var extras = known.Titles.Count(t => t.IsNamed && !t.IsMainMovie);
+        var film = known.Titles.Any(t => t.IsMainMovie) ? "the film and " : "";
+        Ui.Info($"TheDiscDB names {film}{extras} extra{(extras == 1 ? "" : "s")} on this disc.");
+        if (known.IsSeries)
+            Ui.Warning("TheDiscDB lists this as a TV series. For now the app lays discs out as films, so episodes are saved as extras.");
+
+        AnsiConsole.MarkupLine("  Press [bold]Enter[/] to use its names, or [bold]D[/] to find the film on dvdcompare.net instead.");
+        return Ui.WaitForEnterOr(ConsoleKey.D) ? null : known;
+    }
+
+    /// <summary>Finds where the disc is mounted and reads its fingerprint; null if it can't.</summary>
+    private static async Task<DiscFingerprint?> ReadFingerprintAsync(OpticalDrive drive, CancellationToken cancellationToken)
+    {
+        // A disc that has only just loaded can take a moment to be mounted.
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            if (DiscMount.FindRoot(drive.DevicePath, drive.DiscName) is { } root)
+                return await Task.Run(() => DiscFingerprint.Read(root), cancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
+        return null;
+    }
+}

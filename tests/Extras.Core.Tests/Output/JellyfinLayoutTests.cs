@@ -1,3 +1,4 @@
+using Extras.Core.Matching;
 using Extras.Core.DvdCompare;
 using Extras.Core.Output;
 
@@ -64,6 +65,15 @@ public class JellyfinLayoutTests
     }
 
     [Fact]
+    public void A_kind_the_source_gives_beats_the_title()
+    {
+        // TheDiscDB marks this a trailer, though the title reads like a making-of.
+        var trailer = Extra("The Making of a Trailer") with { Kind = ExtraKind.Trailers };
+
+        Assert.Equal(ExtraKind.Trailers, JellyfinLayout.Classify(trailer));
+    }
+
+    [Fact]
     public void Folder_names_match_jellyfins_naming_rules()
     {
         // From Jellyfin's Emby.Naming/Common/NamingOptions.cs (VideoExtraRules, DirectoryName).
@@ -72,6 +82,6 @@ public class JellyfinLayoutTests
             JellyfinLayout.AllKinds.Select(JellyfinLayout.FolderName));
     }
 
-    private static DvdExtra Extra(string rawTitle, string? parent = null, string? section = null) =>
+    private static ListedExtra Extra(string rawTitle, string? parent = null, string? section = null) =>
         new(rawTitle, rawTitle, TimeSpan.FromMinutes(3), parent is null ? 1 : 2, "DISC ONE", section, parent);
 }

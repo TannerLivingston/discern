@@ -5,11 +5,14 @@ using Extras.Core.Diagnostics;
 using Extras.Core.DvdCompare;
 using Extras.Core.Paths;
 using Extras.Core.Settings;
+using Extras.Core.TheDiscDb;
 using Spectre.Console;
 
 Console.OutputEncoding = Encoding.UTF8;
 
-var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "dev";
+// The release version, e.g. "0.2.0" or "0.2.0-beta.1", without the "+<commit>" the build adds.
+var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+    ?.InformationalVersion.Split('+')[0] ?? "dev";
 var command = args.FirstOrDefault()?.ToLowerInvariant();
 
 switch (command)
@@ -24,16 +27,19 @@ switch (command)
 
 if (!AnsiConsole.Profile.Capabilities.Interactive)
 {
-    Console.Error.WriteLine("dvd-extras asks questions as it goes, so run it in a terminal window.");
+    Console.Error.WriteLine("discern asks questions as it goes, so run it in a terminal window.");
     return 1;
 }
 
+Shutdown.Install();
+
 var settingsStore = new SettingsStore(AppPaths.ConfigDirectory);
+using var theDiscDb = new TheDiscDbClient(AppPaths.CacheDirectory);
 using var dvdCompare = new DvdCompareClient(AppPaths.CacheDirectory);
 var runLog = new RunLog(Path.Combine(AppPaths.CacheDirectory, "makemkv-logs"));
-var flow = new MainFlow(settingsStore, dvdCompare, runLog);
+var flow = new MainFlow(settingsStore, theDiscDb, dvdCompare, runLog);
 
-Ui.Title($"DVD Extras Ripper {version}");
+Banner.Show(version);
 
 switch (command)
 {
@@ -61,16 +67,17 @@ switch (command)
 void PrintHelp()
 {
     Console.WriteLine($"""
-        DVD Extras Ripper {version}
-        Rips a disc with MakeMKV, naming the film and its extras from dvdcompare.net
-        and laying them out the way Jellyfin expects.
+        {Banner.AppName} {version}
+        Rips a disc with MakeMKV, naming the film and its extras (from TheDiscDB when it
+        knows the disc, otherwise from dvdcompare.net), and lays them out the way Jellyfin
+        expects.
 
         Usage:
-          dvd-extras                 Start (asks everything step by step; press L at the
+          discern                    Start (asks everything step by step; press L at the
                                      start to switch library folder, e.g. Movies or TV Shows)
-          dvd-extras --library       Switch library folder without starting
-          dvd-extras --pick-folder   Try the folder window without changing anything
-          dvd-extras --help          Show this help
+          discern --library          Switch library folder without starting
+          discern --pick-folder      Try the folder window without changing anything
+          discern --help             Show this help
 
         Settings: {Path.Combine(AppPaths.ConfigDirectory, "settings.json")}
         MakeMKV logs: {Path.Combine(AppPaths.CacheDirectory, "makemkv-logs")}

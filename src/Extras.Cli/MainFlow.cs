@@ -6,15 +6,17 @@ using Extras.Core.Matching;
 using Extras.Core.Output;
 using Extras.Core.Planning;
 using Extras.Core.Settings;
+using Extras.Core.TheDiscDb;
 using Spectre.Console;
 
 namespace Extras.Cli;
 
 /// <summary>
-/// The guided flow: library folder, disc, film on dvdcompare, edition, the checklist of titles,
-/// then ripping. The disc is read in the background while you find the film.
+/// The guided flow: library folder, disc, then the names of the disc's titles (from TheDiscDB
+/// if it knows this disc, otherwise from the film's edition on dvdcompare), the checklist of
+/// titles, then ripping. The disc is read in the background meanwhile.
 /// </summary>
-internal sealed partial class MainFlow(SettingsStore settingsStore, DvdCompareClient dvdCompare, RunLog runLog)
+internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbClient theDiscDb, DvdCompareClient dvdCompare, RunLog runLog)
 {
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
@@ -38,21 +40,55 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, DvdCompareCl
             return 0;
 
         using var scan = new BackgroundScan(makeMkv, drive, cancellationToken);
-        Ui.Info("Reading the disc in the background while you find the film.");
 
-        var film = await FindFilmAsync(DiscLabel.ToSearchText(drive.DiscName), cancellationToken);
-        if (film is null)
-            return 0;
+        DiscInfo? disc = null;
+        FilmTitle? film = null;
+        MatchResult? match = null;
 
-        var disc = await WaitForScanAsync(scan, drive);
-        if (disc is null)
-            return 1;
+        // TheDiscDB first: if it knows this exact disc, it names every title.
+        if (await LookUpDiscAsync(drive, cancellationToken) is { } known)
+        {
+            disc = await WaitForScanAsync(scan, drive);
+            if (disc is null)
+                return 1;
 
-        var release = film.Href is null ? NoListing : await PickReleaseAsync(film, disc, cancellationToken);
-        if (release is null)
-            return 0;
+            match = TheDiscDbMatcher.Match(disc, known, TimeSpan.FromSeconds(makeMkv.MinLengthSeconds));
+            if (match is null)
+                Ui.Warning("TheDiscDB's entry doesn't line up with what MakeMKV found on this disc, so you'll find the film on dvdcompare.net instead.");
+            else
+                film = known.Film;
+        }
 
-        var plan = RipPlan.Create(TitleMatcher.Match(disc, release), Path.Combine(library, FileNamer.MovieFolderName(film.Film)));
+        if (match is null)
+        {
+            if (!scan.Task.IsCompleted)
+                Ui.Info("Reading the disc in the background while you find the film.");
+
+            // Film, then edition; the edition list can send the user back to pick another film.
+            ChosenFilm chosen;
+            DvdRelease? release;
+            while (true)
+            {
+                if (await FindFilmAsync(DiscLabel.ToSearchText(drive.DiscName), cancellationToken) is not { } found)
+                    return 0;
+                chosen = found;
+
+                disc ??= await WaitForScanAsync(scan, drive);
+                if (disc is null)
+                    return 1;
+
+                release = chosen.Href is null ? NoListing : await PickReleaseAsync(chosen, disc, cancellationToken);
+                if (release is null)
+                    return 0;
+                if (!ReferenceEquals(release, BackToSearch))
+                    break;
+            }
+
+            match = TitleMatcher.Match(disc, release);
+            film = chosen.Film;
+        }
+
+        var plan = RipPlan.Create(match, Path.Combine(library, FileNamer.MovieFolderName(film!)));
         var alreadySaved = plan.UntickAlreadySaved();
         if (alreadySaved.Count > 0)
             Ui.Info($"{alreadySaved.Count} extra(s) are already in the film's folder, so they're unticked.");
@@ -71,6 +107,9 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, DvdCompareCl
     }
 
     private static readonly DvdRelease NoListing = new("No dvdcompare listing", [], []);
+
+    /// <summary>Not an edition: the user wants to search for a different film.</summary>
+    private static readonly DvdRelease BackToSearch = new("Back to the film search", [], []);
 
     /// <summary>
     /// Shows the library folder in use, with Enter to continue or L to switch (e.g. from Movies to

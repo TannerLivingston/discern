@@ -67,8 +67,15 @@ internal sealed partial class MainFlow
         AnsiConsole.MarkupLine($"Saving to [bold]{Markup.Escape(plan.MovieFolder)}[/]");
 
         var match = plan.MatchResult;
-        if (match.Listed.Count > 0)
+        if (match.Source == NameSource.TheDiscDb)
+        {
+            var found = match.ExtrasFound == match.Listed.Count ? $"all {match.Listed.Count}" : $"{match.ExtrasFound} of the {match.Listed.Count}";
+            Ui.Info($"Names from TheDiscDB: {match.Disc}. Found {found} extras it names.");
+        }
+        else if (match.Listed.Count > 0)
+        {
             Ui.Info($"Found {match.ExtrasFound} of the {match.Listed.Count} extras dvdcompare lists{(match.Disc is null ? "" : $" for {match.Disc}")}.");
+        }
 
         var paths = plan.Paths();
         var visible = VisibleTitles(plan, showShort);
@@ -101,7 +108,8 @@ internal sealed partial class MainFlow
         if (match.NotFound.Count > 0)
         {
             var names = string.Join(", ", match.NotFound.Take(6).Select(e => e.Title));
-            Ui.Info($"Listed but not on this disc by length ({match.NotFound.Count}): {names}{(match.NotFound.Count > 6 ? ", …" : "")}");
+            var listed = match.Source == NameSource.TheDiscDb ? "Named by TheDiscDB but not found on this disc" : "Listed but not on this disc by length";
+            Ui.Info($"{listed} ({match.NotFound.Count}): {names}{(match.NotFound.Count > 6 ? ", …" : "")}");
         }
 
         var hidden = plan.Titles.Count - visible.Count;

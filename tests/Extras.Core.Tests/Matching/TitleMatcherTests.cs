@@ -12,12 +12,12 @@ internal static class Build
     public static DiscTitle Title(int index, string length, string segments = "", long size = 1_000_000_000, string video = "1920x1080") =>
         new(index, Length(length), 1, size, $"{index:00000}.mpls", segments, $"t{index:00}.mkv", video);
 
-    public static DvdExtra Extra(string title, string length, string? disc = null, int depth = 0, string? parent = null, string? section = null) =>
+    public static ListedExtra Extra(string title, string length, string? disc = null, int depth = 0, string? parent = null, string? section = null) =>
         new(title, title, Length(length), depth, disc, section, parent);
 
     public static DiscInfo Disc(params DiscTitle[] titles) => new("Test Disc", "TEST_DISC", "Blu-ray disc", titles);
 
-    public static DvdRelease Release(IEnumerable<DvdExtra> extras, params FilmVersion[] cuts) => new("Test Edition", extras.ToList(), cuts);
+    public static DvdRelease Release(IEnumerable<ListedExtra> extras, params FilmVersion[] cuts) => new("Test Edition", extras.ToList(), cuts);
 }
 
 public class TitleMatcherTests

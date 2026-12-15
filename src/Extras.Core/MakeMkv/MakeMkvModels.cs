@@ -63,23 +63,26 @@ public sealed record DiscTitle(
     }
 
     /// <summary>The segment numbers in <see cref="Segments"/>: "1-3,5" gives 1, 2, 3, 5.</summary>
-    public IReadOnlySet<int> SegmentNumbers
-    {
-        get
-        {
-            var numbers = new HashSet<int>();
-            foreach (var part in Segments.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var range = part.Split('-', StringSplitOptions.TrimEntries);
-                if (range.Length == 1 && int.TryParse(range[0], out var single))
-                    numbers.Add(single);
-                else if (range.Length == 2 && int.TryParse(range[0], out var from) && int.TryParse(range[1], out var to) && to >= from && to - from < 10_000)
-                    for (var n = from; n <= to; n++)
-                        numbers.Add(n);
-            }
+    public IReadOnlySet<int> SegmentNumbers => ParseSegments(Segments);
 
-            return numbers;
+    /// <summary>
+    /// Reads a segment map such as "1-3,5" or "487,488,489". MakeMKV cuts long maps short with
+    /// "...", so a map ending that way is incomplete.
+    /// </summary>
+    public static IReadOnlySet<int> ParseSegments(string segments)
+    {
+        var numbers = new HashSet<int>();
+        foreach (var part in segments.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var range = part.Split('-', StringSplitOptions.TrimEntries);
+            if (range.Length == 1 && int.TryParse(range[0], out var single))
+                numbers.Add(single);
+            else if (range.Length == 2 && int.TryParse(range[0], out var from) && int.TryParse(range[1], out var to) && to >= from && to - from < 10_000)
+                for (var n = from; n <= to; n++)
+                    numbers.Add(n);
         }
+
+        return numbers;
     }
 }
 

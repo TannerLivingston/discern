@@ -3,14 +3,14 @@ namespace Extras.Core.Paths;
 /// <summary>Where the app keeps its settings and cache on each operating system.</summary>
 public static class AppPaths
 {
-    private const string AppFolderName = "DvdExtrasRipper";
+    private const string AppFolderName = "Discern";
 
     private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     /// <summary>
-    /// macOS: ~/Library/Application Support/DvdExtrasRipper.
-    /// Windows: %APPDATA%\DvdExtrasRipper.
-    /// Linux: $XDG_CONFIG_HOME/DvdExtrasRipper, defaulting to ~/.config.
+    /// macOS: ~/Library/Application Support/Discern.
+    /// Windows: %APPDATA%\Discern.
+    /// Linux: $XDG_CONFIG_HOME/Discern, defaulting to ~/.config.
     /// </summary>
     public static string ConfigDirectory { get; } = Path.Combine(
         OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
@@ -19,9 +19,9 @@ public static class AppPaths
         AppFolderName);
 
     /// <summary>
-    /// macOS: ~/Library/Caches/DvdExtrasRipper.
-    /// Windows: %LOCALAPPDATA%\DvdExtrasRipper\Cache.
-    /// Linux: $XDG_CACHE_HOME/DvdExtrasRipper, defaulting to ~/.cache.
+    /// macOS: ~/Library/Caches/Discern.
+    /// Windows: %LOCALAPPDATA%\Discern\Cache.
+    /// Linux: $XDG_CACHE_HOME/Discern, defaulting to ~/.cache.
     /// </summary>
     public static string CacheDirectory { get; } =
         OperatingSystem.IsWindows()

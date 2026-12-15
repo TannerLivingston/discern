@@ -1,3 +1,4 @@
+using Extras.Core.Matching;
 using System.Text.RegularExpressions;
 using Extras.Core.Output;
 using HtmlAgilityPack;
@@ -101,7 +102,7 @@ public static partial class DvdCompareParser
 
     private static DvdRelease? ParseRelease(string name, IEnumerable<HtmlNode> extrasBlocks)
     {
-        var extras = new List<DvdExtra>();
+        var extras = new List<ListedExtra>();
         var versions = new List<FilmVersion>();
         foreach (var block in extrasBlocks)
         {
@@ -121,11 +122,11 @@ public static partial class DvdCompareParser
     /// bold disc headings, "*" lines for the film itself ("* The Film", "* Extended Cut (2:28:10)"),
     /// untimed section headings, and timed items with leading dashes for nesting.
     /// </summary>
-    internal static (IReadOnlyList<DvdExtra> Extras, IReadOnlyList<FilmVersion> FilmVersions) ParseExtrasBlock(string innerHtml)
+    internal static (IReadOnlyList<ListedExtra> Extras, IReadOnlyList<FilmVersion> FilmVersions) ParseExtrasBlock(string innerHtml)
     {
-        var extras = new List<DvdExtra>();
+        var extras = new List<ListedExtra>();
         var versions = new List<FilmVersion>();
-        var openParents = new List<DvdExtra>();
+        var openParents = new List<ListedExtra>();
         string? disc = null;
         string? section = null;
 
@@ -179,7 +180,7 @@ public static partial class DvdCompareParser
             while (openParents.Count > 0 && openParents[^1].Depth >= depth)
                 openParents.RemoveAt(openParents.Count - 1);
 
-            var extra = new DvdExtra(title, rawTitle, length, depth, disc, section, openParents.LastOrDefault()?.Title);
+            var extra = new ListedExtra(title, rawTitle, length, depth, disc, section, openParents.LastOrDefault()?.Title);
             openParents.Add(extra);
 
             var isDuplicate = extras.Any(e => e.Disc == disc && e.RawTitle == rawTitle && e.Duration == length);

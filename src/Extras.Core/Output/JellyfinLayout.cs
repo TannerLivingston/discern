@@ -1,5 +1,5 @@
+using Extras.Core.Matching;
 using System.Text.RegularExpressions;
-using Extras.Core.DvdCompare;
 
 namespace Extras.Core.Output;
 
@@ -71,15 +71,19 @@ public static partial class JellyfinLayout
     ];
 
     /// <summary>
-    /// Suggests a kind from the extra's own title, then the extra it's nested under (so each
+    /// Uses the kind the source gave, if any. Otherwise suggests one from the extra's own title, then the extra it's nested under (so each
     /// deleted scene follows its "Deleted Scenes" heading), then its section heading.
     /// Anything unrecognised is a featurette, the most common kind of disc extra.
     /// </summary>
-    public static ExtraKind Classify(DvdExtra extra)
+    public static ExtraKind Classify(ListedExtra extra)
     {
         // Start-up trailers advertise other films, so they aren't this film's trailers.
         if (extra.IsStartupTrailer)
             return ExtraKind.Other;
+
+        // The source said what it is (TheDiscDB marks deleted scenes and trailers).
+        if (extra.Kind is { } known)
+            return known;
 
         return Match(extra.RawTitle) ?? Match(extra.ParentTitle) ?? Match(extra.Section) ?? ExtraKind.Featurettes;
     }

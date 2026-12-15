@@ -1,4 +1,6 @@
-# DVD Extras Renamer 2: name extras before you rip them
+# Discern: name a disc's titles before you rip them
+
+The app was called DVD Extras Ripper while this plan was written; it was renamed Discern on 2026-12-14.
 
 ## Verdict
 
@@ -93,13 +95,14 @@ The app calls your own MakeMKV install and doesn't bundle or redistribute it. Ma
 This is what the app now does (built 2026-12-14; not yet run against a real disc).
 
 1. **Library folder.** Shown at the start; Enter to continue, L to switch.
-2. **Insert the disc.** The app finds the drive with a disc in it and shows the volume label. With no disc, it says which drive to use and waits for Enter.
-3. **Find the film on dvdcompare** while the disc is read in the background. The search is pre-filled from the label (`THE_NORTHMAN` becomes "The Northman"), so Enter is often enough. If the film isn't there, or dvdcompare is down, you can carry on and name the titles yourself.
-4. **Pick the edition.** Every edition on the page is matched against the disc's title lengths, and the best matches are listed first with "8 of 16 extras found on this disc".
-5. **Review the checklist.** The film and found extras are ticked. Start-up trailers, play-alls, same-length copies of the film, and unidentified titles are unticked and labelled; short unidentified titles (menus, logos) are hidden. From the menu you can tick and untick titles, rename one, move it to another Jellyfin folder, mark it as the film or another cut, or change where it's saved. Extras already in the folder are unticked, and if the film is already there you're asked whether to skip it, keep both, or replace it.
-6. **Confirm.** A tree of exactly what will be saved, and the total size.
-7. **Rip.** One progress bar per title. Each file is checked (its length matches the scan) and then moved to its final name; a file whose length doesn't match is saved as `other/Unidentified title N` for you to check instead of being misnamed. Ctrl+C stops after abandoning the current title.
-8. **Summary**: what was saved, and where. MakeMKV's output for the scan and every rip is kept in the app's cache folder (`makemkv-logs`) for troubleshooting.
+2. **Insert the disc.** The app finds the drive with a disc in it and shows the volume label. With no disc, a live line shows what the drive reports ("no disc", "tray open", "loading the disc (0:24)"), checked every 3 seconds, and the app carries on by itself once the disc has loaded.
+3. **Look the disc up on TheDiscDB.** The app finds where the system mounted the disc, reads its fingerprint (an MD5 of its video files' sizes; nothing is read from inside them) and asks TheDiscDB for that exact disc. If it's there, the app shows the film, the release and how many extras it names, and Enter uses its names (D goes to dvdcompare instead). Once the scan finishes, each title is paired with the entry by its playlist, size and length, never by title number, since this scan skips titles under 10 seconds that the entry may list. If the entry doesn't line up with the scan (its film isn't found), the app says so and goes to dvdcompare. If the disc isn't in TheDiscDB, can't be fingerprinted, or TheDiscDB can't be reached, it goes straight to dvdcompare.
+4. **Otherwise, find the film on dvdcompare** while the disc is read in the background. The search is pre-filled from the label (`THE_NORTHMAN` becomes "The Northman"), so Enter is often enough. If the film isn't there, or dvdcompare is down, you can carry on and name the titles yourself. Esc on the list of matches (or "Search again" at its top) goes back to the search.
+5. **Pick the edition.** Every edition on the page is matched against the disc's title lengths, and the best matches are listed first with "8 of 16 extras found on this disc". Esc goes back to pick a different film.
+6. **Review the checklist.** The film and found extras are ticked. Start-up trailers, play-alls, same-length copies of the film, and unidentified titles are unticked and labelled; short unidentified titles (menus, logos) are hidden. From the menu you can tick and untick titles, rename one, move it to another Jellyfin folder, mark it as the film or another cut, or change where it's saved. Extras already in the folder are unticked, and if the film is already there you're asked whether to skip it, keep both, or replace it.
+7. **Confirm.** A tree of exactly what will be saved, and the total size.
+8. **Rip.** One progress bar per title. Each file is checked (its length matches the scan) and then moved to its final name; a file whose length doesn't match is saved as `other/Unidentified title N` for you to check instead of being misnamed. Ctrl+C stops after abandoning the current title.
+9. **Summary**: what was saved, and where. MakeMKV's output for the scan and every rip is kept in the app's cache folder (`makemkv-logs`) for troubleshooting.
 
 ### The checklist (from a test run with a stand-in for MakeMKV)
 
@@ -145,7 +148,7 @@ All logic lives in a UI-free core library, so a GUI stays possible later without
 ### Solution layout
 
 ```
-DvdExtrasRipper.sln
+Discern.slnx
 ├─ src/
 │  ├─ Extras.Core/                 # no UI; all logic, fully unit-tested
 │  │  ├─ MakeMkv/
@@ -153,11 +156,16 @@ DvdExtrasRipper.sln
 │  │  │  ├─ RobotLineParser        # quote-aware MSG/DRV/TCOUNT/CINFO/TINFO/SINFO/PRG*
 │  │  │  ├─ MakeMkvClient          # info disc:9999 (drives), info disc:N (scan), mkv (rip one title)
 │  │  │  └─ DiscLabel              # volume label → search text
+│  │  ├─ TheDiscDb/
+│  │  │  ├─ DiscMount              # device → mounted folder (mount table, drive letter, label)
+│  │  │  ├─ DiscFingerprint        # TheDiscDB's content hash: MD5 of the video files' sizes
+│  │  │  └─ TheDiscDbClient        # GraphQL lookup by hash; answers for known discs cached
 │  │  ├─ DvdCompare/
 │  │  │  ├─ DvdCompareClient       # ported; one shared HttpClient, local page cache
 │  │  │  └─ DvdCompareParser       # ported; keeps "sub-item" nesting for grouped scenes
 │  │  ├─ Matching/
-│  │  │  └─ TitleMatcher           # one-to-one assignment; also used to rank editions
+│  │  │  ├─ TheDiscDbMatcher       # pairs scan titles with the entry by playlist, size, length
+│  │  │  └─ TitleMatcher           # dvdcompare: one-to-one by length; also ranks editions
 │  │  ├─ Planning/
 │  │  │  └─ RipPlan                # the checklist: ticks, names, roles, paths
 │  │  ├─ Output/
@@ -171,7 +179,7 @@ DvdExtrasRipper.sln
 │     └─ FolderPicker              # Finder / File Explorer / zenity, typed-path fallback
 └─ tests/
    └─ Extras.Core.Tests/
-      └─ Fixtures/                 # recorded makemkvcon output + saved dvdcompare pages
+      └─ Fixtures/                 # a real E.T. 4K scan and TheDiscDB's answer for it
 ```
 
 Recorded `makemkvcon` output from real discs serves as test fixtures. Almost everything can then be tested without a drive, and matching bugs found on one disc become permanent regression tests.
@@ -269,7 +277,7 @@ Movies/                                         ← your library folder, picked 
    - **The film** goes to `<folder>.mkv` only if that name is free. If it's taken, the rip waits in staging and the app asks: skip it (the default), keep both (the new one becomes `<folder> - <label>.mkv`, a Jellyfin version), or replace. Replace moves the old film aside, puts the new one in place, and only then deletes the old one. If the new one can't be placed, the old one is put back; if even that fails, it's left in `.ripping/<this run>/replaced/` and the app says where.
 5. If you cancel, kill the process; the partial file stays in this run's staging. When the session ends, delete the files left in this run's title folders, then each folder if it's empty. Other runs' folders, placed files, and anything in `replaced/` are never touched, and no folder is ever deleted with things still inside it.
 
-A test reads the app's source and fails if any code other than `LibraryWriter` moves, deletes, copies or writes files (the settings file and the dvdcompare cache are listed exceptions). Another fails if `LibraryWriter` ever allows overwriting or deletes folders recursively. The one gap: on a network share, checking a name and renaming may be two separate steps, so another program would have to create that exact name in between.
+A test reads the app's source and fails if any code other than `LibraryWriter` moves, deletes, copies or writes files (the settings file, the dvdcompare and TheDiscDB caches, and the MakeMKV logs are listed exceptions). Another fails if `LibraryWriter` ever allows overwriting or deletes folders recursively. The one gap: on a network share, checking a name and renaming may be two separate steps, so another program would have to create that exact name in between.
 
 ### Writing straight to the NAS
 
@@ -310,8 +318,10 @@ Goal: retire the remaining unknowns before writing real code. You insert discs a
 - [x] `RipSession`: rip into `LibraryWriter`'s title folders, check the length with TagLib (a mismatch is saved as `other/Unidentified title N`), place, Ctrl+C to stop. Run end to end with a stand-in makemkvcon that writes real MKVs; not yet with a real disc.
 - [x] Folder picker (Finder, File Explorer, zenity/kdialog, typed-path fallback) and a remembered library folder. The Windows and Linux pickers compile but haven't been run on those systems yet.
 - [x] Switch library folder without options: Enter or L at startup, the last five remembered, and a switch at the destination step.
-- [x] Spectre.Console flow: library → drive → search (while the disc is read) → edition → checklist → confirm → rip → summary. MakeMKV's output is saved to `makemkv-logs` in the cache folder.
-- [ ] Clear messages for: no disc, MakeMKV not found, expired beta and read errors are done. "MakeMKV GUI running" is only a hint on "Failed to open disc"; detecting the GUI itself is still to do.
+- [x] TheDiscDB first (2026-12-14): fingerprint the mounted disc, look it up, pair its titles with the scan by playlist, size and length, and name the film, cuts and extras from the entry, with deleted scenes and trailers in their folders. Falls back to dvdcompare when the disc isn't known, can't be fingerprinted, or doesn't line up. Checked end to end against the real E.T. 2022 4K disc: TheDiscDB found it by its fingerprint, and all 18 extras it names were paired with MakeMKV's titles. The DVD fingerprint follows TheDiscDB's and ShelfRip's definition but hasn't been checked against a real DVD yet.
+- [x] Spectre.Console flow: library → drive → TheDiscDB, or search (while the disc is read) → edition → checklist → confirm → rip → summary. MakeMKV's output is saved to `makemkv-logs` in the cache folder.
+- [x] Clear messages for: no disc (with the drive's live state), MakeMKV not found, expired beta, read errors, and MakeMKV already running (the MakeMKV app, or a rip left running by a force-quit), shown as a warning at the disc step.
+- [x] Closing the app at any point (Ctrl+C, closing the terminal window, logging out, a crash) stops every makemkvcon it started and deletes this run's unfinished files. A force-quit or power cut can't be handled in the moment, so the next rip of that film offers to delete what it left (files untouched for 2 minutes only). makemkvcon gets its own input, not the terminal, so it can't take keys typed at the app's prompts. Tested with a slow stand-in for MakeMKV: stopping four ways during the disc read and mid-rip leaves nothing running and nothing behind, except the force-quit case before the next run.
 
 **Done when:** you insert a DVD and, without opening the MakeMKV GUI, end up with the film and only the extras you chose, correctly named and laid out for Jellyfin, on the NAS, with nothing large written to the computer's drive.
 
@@ -320,13 +330,13 @@ Goal: retire the remaining unknowns before writing real code. You insert discs a
 - [ ] PAL fallback and grouped-scene detection (extras authored as chapters of one title). Editions are already ranked by match, and play-alls detected.
 - [ ] More settings (minlength, tolerance). The library folder and `MakeMkvPath` are already in settings.json.
 - [ ] Before ripping, check that the destination is reachable (NAS mounted) and has enough free space. Retry and skip for titles that fail.
-- [ ] Packaging: self-contained single-file builds through the existing GitHub release workflow. Add a `.command` launcher on macOS so double-clicking opens it in Terminal.
+- [x] Packaging: on a version tag, `.github/workflows/release.yml` runs the tests on Mac, Windows and Linux (`tests.yml`, which also runs on every push to main), builds one self-contained executable each for Mac (Apple silicon, Intel), Windows and Linux, checks it starts and reports the tag's version and that the Mac builds are signed, and drafts a GitHub release with install steps and SHA-256 checksums. Its steps were run on this Mac (2026-12-14), but the workflow hasn't run on GitHub yet. Homebrew and winget are in [ROADMAP.md](ROADMAP.md).
+- [ ] A `.command` launcher on macOS so double-clicking opens Discern in Terminal.
 
-### Later (optional)
+### Later
 
-- [ ] **TheDiscDB lookup.** A community database (`https://thediscdb.com/graphql/`) that identifies a disc by a content hash and returns named titles directly, with no duration guessing. The hash is an MD5 of the `VIDEO_TS/*` (DVD) or `BDMV/STREAM/*.m2ts` (Blu-ray) file sizes, sorted by name, which can be read from the mounted disc under `/Volumes/<label>`. Match by `sourceFile`/`segmentMap`, not by index. Coverage skews to Blu-ray: about 1,900 DVD disc records versus about 5,500 Blu-ray (rough GitHub count), so it would be a first try before dvdcompare, not a replacement. Check the hash's byte order against one known disc.
-- [ ] **"Rename existing rips" mode**: the old app's feature, kept for discs you've already ripped with the GUI. It's nearly free, because the matcher and TagLib reader already exist.
-- [ ] Blu-ray support. It mostly works already, since the same commands handle both, but it needs your MakeMKV key and its own fixtures.
+Ideas past Phase 2, including laying files out for Plex, Emby or Kodi instead of Jellyfin, are in
+[ROADMAP.md](ROADMAP.md). Blu-ray already works, since the same MakeMKV commands handle both.
 
 ---
 
@@ -335,9 +345,12 @@ Goal: retire the remaining unknowns before writing real code. You insert discs a
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | Per-title rescans make multi-extra rips slow | Medium | Measure in Phase 0. The disc-copy fallback costs a full extra write of the disc, so it stays opt-in. |
+| The app is closed mid-rip | Medium | Every makemkvcon it started is stopped and the unfinished file deleted, whether by Ctrl+C, closing the window, logging out or a crash. After a force-quit or power cut, the next rip of that film offers to delete the partial file. |
 | NAS drops off mid-rip | Low | MakeMKV reports a write error. The partial file stays in this run's staging and is deleted at the end; finished files are kept, and the app offers to retry that title. |
 | A file in the library gets overwritten | Very low | Only `LibraryWriter` can change the library, enforced by a test; every move refuses an existing name; the film is only replaced when you choose to. |
 | dvdcompare HTML changes break the parser | Medium (it already happened once) | Saved-page fixtures. The parser fails loudly, and you can still name titles by hand in the checklist. |
+| TheDiscDB's entry for a disc is wrong or incomplete | Low–medium (it's community-made) | Every name shows in the checklist before anything is ripped, and can be changed there. An entry that doesn't line up with the scan isn't used, and D at the lookup goes to dvdcompare instead. |
+| TheDiscDB changes or closes its GraphQL endpoint | Low–medium | The lookup is a first stop only: any failure falls back to dvdcompare with a plain-words warning. |
 | Copy-protected DVDs with dozens of decoy titles of similar length | Low–medium | MakeMKV filters most of them. Segment maps and the one-to-one assignment cut false matches; ambiguous rows get flagged rather than guessed. |
 | Extras authored as chapters inside one title | Medium | Grouped-scene matching names the whole title. Splitting by chapter is out of scope at first. |
 | MakeMKV changes its robot output | Low | The vendor commits to stable IDs, and the parser ignores unknown lines. |

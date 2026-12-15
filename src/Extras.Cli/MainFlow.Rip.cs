@@ -31,13 +31,10 @@ internal sealed partial class MainFlow
             return 1;
         }
 
+        CleanUpEarlierRuns(writer);
+
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        ConsoleCancelEventHandler onCtrlC = (_, e) =>
-        {
-            e.Cancel = true;
-            stop.Cancel();
-        };
-        Console.CancelKeyPress += onCtrlC;
+        var whileRipping = Shutdown.WhileRipping(writer, stop.Cancel);
 
         var session = new RipSession(makeMkv, drive.Index);
         try
@@ -103,12 +100,61 @@ internal sealed partial class MainFlow
         }
         finally
         {
-            Console.CancelKeyPress -= onCtrlC;
+            whileRipping.Dispose();
             writer.Dispose();
         }
 
         ShowSummary(plan, ticked, outcomes, stopped);
         return outcomes.Any(o => o.Kind == RipOutcomeKind.Failed) ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Offers to delete what earlier rips of this film left in its hidden <c>.ripping</c> folder
+    /// when the app couldn't clean up (force-quit, power cut). Files that changed in the last few
+    /// minutes are left alone: another copy of the app may still be ripping into them.
+    /// </summary>
+    private static void CleanUpEarlierRuns(LibraryWriter writer)
+    {
+        IReadOnlyList<LeftoverRun> leftovers;
+        try
+        {
+            leftovers = writer.FindLeftovers();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        foreach (var file in leftovers.SelectMany(l => l.SetAside))
+            Ui.Warning($"An earlier replace of the film didn't finish, and the old film is still set aside at {file}. Check it, and move it back if you want it.");
+
+        var stale = leftovers.Where(l => !l.MayBeInUse).ToList();
+        var files = stale.Sum(l => l.Files.Count);
+        if (leftovers.Any(l => l.MayBeInUse))
+            Ui.Info("Another rip of this film seems to be running (its files changed in the last few minutes), so its files are left alone.");
+
+        if (files > 0)
+        {
+            Ui.Warning($"An earlier rip of this film was cut short (the app was force-quit, or the computer stopped) and left {files} unfinished file(s), {Ui.Size(stale.Sum(l => l.Bytes))}, in the film's hidden {LibraryWriter.StagingFolderName} folder.");
+            if (Ui.Menu("Delete them?", [new Ui.Choice<string>("Delete the unfinished files", "delete"), new Ui.Choice<string>("Leave them", null)]) is null)
+                return;
+        }
+
+        // Runs that left only empty folders are tidied without asking.
+        foreach (var leftover in stale)
+        {
+            try
+            {
+                writer.DeleteLeftover(leftover);
+            }
+            catch (Exception e) when (e is LibraryWriteException or IOException or UnauthorizedAccessException)
+            {
+                Ui.Warning($"Couldn't delete {leftover.Folder}: {e.Message}");
+            }
+        }
+
+        if (files > 0)
+            Ui.Success($"Deleted {files} unfinished file(s).");
     }
 
     /// <summary>Length and file name, kept short so the progress bars have room.</summary>

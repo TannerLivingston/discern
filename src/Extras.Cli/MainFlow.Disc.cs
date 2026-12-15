@@ -1,3 +1,4 @@
+using Extras.Core;
 using Extras.Core.MakeMkv;
 using Spectre.Console;
 
@@ -5,52 +6,130 @@ namespace Extras.Cli;
 
 internal sealed partial class MainFlow
 {
-    /// <summary>Finds a drive with a disc in it, asking the user to insert one if needed.</summary>
+    /// <summary>How often the drives are checked while waiting for a disc.</summary>
+    private static readonly TimeSpan DriveCheckEvery = TimeSpan.FromSeconds(3);
+
+    /// <summary>The drives as last checked, or why they couldn't be, or that the user quit.</summary>
+    private sealed record DriveCheck(IReadOnlyList<OpticalDrive> Drives, MakeMkvException? Error = null, bool Quit = false);
+
+    /// <summary>Finds a drive with a disc in it, waiting for one to be inserted and loaded if needed.</summary>
     private static async Task<OpticalDrive?> FindDiscAsync(MakeMkvClient makeMkv, CancellationToken cancellationToken)
     {
         Ui.Step("Disc");
 
+        if (MakeMkvProcessRunner.OthersRunning() > 0)
+        {
+            var monitor = OperatingSystem.IsWindows() ? "Task Manager" : OperatingSystem.IsMacOS() ? "Activity Monitor" : "your system monitor";
+            Ui.Warning("MakeMKV is already running: the MakeMKV app is open, or a rip from a copy of this app that was force-quit is still going. "
+                + $"Only one program can use the drive at a time, so if reading the disc fails, quit the MakeMKV app, or stop \"makemkvcon\" in {monitor}.");
+        }
+
         while (true)
         {
-            IReadOnlyList<OpticalDrive> drives;
-            try
+            var check = await WaitForDiscAsync(makeMkv, cancellationToken);
+            if (check.Quit)
+                return null;
+
+            if (check.Error is not null)
             {
-                drives = await AnsiConsole.Status().StartAsync(
-                    "Looking for your disc drive…", _ => makeMkv.GetDrivesAsync(cancellationToken));
-            }
-            catch (MakeMkvException e)
-            {
-                Ui.Error(e.Message);
+                Ui.Error(check.Error.Message);
                 if (Ui.Menu("What now?", [new Ui.Choice<string>("Try again", "retry"), new Ui.Choice<string>("Quit", null)]) is null)
                     return null;
                 continue;
             }
 
-            var withDisc = drives.Where(d => d.HasDisc).ToList();
-            if (withDisc.Count == 1)
-            {
-                Ui.Success($"{DiscName(withDisc[0])} in the {withDisc[0].ShortName}");
-                return withDisc[0];
-            }
-
-            if (withDisc.Count > 1)
-            {
-                var picked = Ui.Menu("Which disc?", withDisc.Select(d => new Ui.Choice<OpticalDrive>($"{DiscName(d)}  ({d.ShortName})", d)))!;
-                Ui.Success($"{DiscName(picked)} in the {picked.ShortName}");
-                return picked;
-            }
-
-            if (drives.Count == 0)
-                Ui.Warning("No disc drive found. Connect your drive.");
-            else if (drives.Any(d => d.State == DriveState.Loading))
-                Ui.Info("The disc is still loading.");
-            else
-                Ui.Info($"Insert a disc in the {drives[0].ShortName}.");
-
-            AnsiConsole.MarkupLine("  When it's ready, press [bold]Enter[/] to look again, or [bold]Q[/] to quit.");
-            if (Ui.WaitForEnterOr(ConsoleKey.Q))
-                return null;
+            var withDisc = check.Drives.Where(d => d.HasDisc).ToList();
+            var picked = withDisc.Count == 1
+                ? withDisc[0]
+                : Ui.Menu("Which disc?", withDisc.Select(d => new Ui.Choice<OpticalDrive>($"{DiscName(d)}  ({d.ShortName})", d)))!;
+            Ui.Success($"{DiscName(picked)} in the {picked.ShortName}");
+            return picked;
         }
+    }
+
+    /// <summary>
+    /// Checks the drives every few seconds, showing what each one reports on a live line, until
+    /// one has a disc ready, MakeMKV fails, or the user presses Q. Enter checks again at once.
+    /// </summary>
+    private static async Task<DriveCheck> WaitForDiscAsync(MakeMkvClient makeMkv, CancellationToken cancellationToken)
+    {
+        DriveCheck? result = null;
+        var loadingSince = new Dictionary<int, DateTime>();
+        var explained = false;
+
+        await AnsiConsole.Status().StartAsync("Looking for your disc drive…", async status =>
+        {
+            while (result is null)
+            {
+                IReadOnlyList<OpticalDrive> drives;
+                try
+                {
+                    drives = await makeMkv.GetDrivesAsync(cancellationToken);
+                }
+                catch (MakeMkvException e)
+                {
+                    result = new DriveCheck([], e);
+                    return;
+                }
+
+                var checkedAt = DateTime.Now;
+                if (drives.Any(d => d.HasDisc))
+                {
+                    result = new DriveCheck(drives);
+                    return;
+                }
+
+                foreach (var drive in drives)
+                {
+                    if (drive.State == DriveState.Loading)
+                        loadingSince.TryAdd(drive.Index, checkedAt);
+                    else
+                        loadingSince.Remove(drive.Index);
+                }
+
+                if (!explained)
+                {
+                    Ui.Info($"Waiting for a disc. This carries on by itself once the drive has loaded one (it checks every {DriveCheckEvery.TotalSeconds:0} seconds). Press Q to quit.");
+                    explained = true;
+                }
+
+                while (DateTime.Now - checkedAt < DriveCheckEvery)
+                {
+                    status.Status(DriveStatus(drives, loadingSince, checkedAt));
+                    var key = Ui.KeyPressed();
+                    if (key == ConsoleKey.Q)
+                    {
+                        result = new DriveCheck(drives, Quit: true);
+                        return;
+                    }
+
+                    if (key == ConsoleKey.Enter)
+                        break;
+                    await Task.Delay(200, cancellationToken);
+                }
+            }
+        });
+
+        return result!;
+    }
+
+    /// <summary>One line: what each drive reports, e.g. "HL-DT-ST BD-RE BU40N: loading the disc (0:24) · checked 2 s ago".</summary>
+    private static string DriveStatus(IReadOnlyList<OpticalDrive> drives, IReadOnlyDictionary<int, DateTime> loadingSince, DateTime checkedAt)
+    {
+        var now = DateTime.Now;
+        var states = drives.Count == 0
+            ? "No disc drive found yet. It may be waking up; if it's unplugged, connect it."
+            : string.Join("  ·  ", drives.Select(d => $"{d.ShortName}: {Describe(d)}"));
+        var ago = (int)(now - checkedAt).TotalSeconds;
+        return $"{Markup.Escape(states)}  [grey]· checked {(ago == 0 ? "just now" : $"{ago} s ago")}[/]";
+
+        string Describe(OpticalDrive drive) => drive.State switch
+        {
+            DriveState.Empty => "no disc",
+            DriveState.TrayOpen => "tray open",
+            DriveState.Loading => $"loading the disc ({Durations.Format(now - loadingSince[drive.Index])})",
+            _ => "not ready",
+        };
     }
 
     private static string DiscName(OpticalDrive drive) => drive.DiscName.Length > 0 ? drive.DiscName : "A disc";

@@ -1,0 +1,31 @@
+name: Tests
+
+# Runs the tests on Mac, Windows and Linux for every push to main and every pull request.
+# The release workflow runs this first, so a release is never built from failing code.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Run the tests
+        run: dotnet test Discern.slnx --configuration Release

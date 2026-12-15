@@ -1,0 +1,191 @@
+name: Release
+
+# Builds Discern for Mac, Windows and Linux and puts the builds in a draft GitHub release.
+# To make a release, push a version tag:
+#
+#   git tag v0.2.0
+#   git push origin v0.2.0
+#
+# Then open the draft under Releases on GitHub, add what's new, and publish it. Nothing is public
+# until you do. A tag with a hyphen (v0.2.0-beta.1) is marked as a pre-release.
+#
+# Running this workflow by hand (Actions tab, Release, Run workflow) builds everything without
+# making a release: the builds are attached to the run, to try them out.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - name: macos-apple-silicon
+            os: macos-latest
+            rid: osx-arm64
+            exe: discern
+            runs-here: true
+          - name: macos-intel
+            os: macos-latest # an Apple silicon runner, so the Intel build isn't started here
+            rid: osx-x64
+            exe: discern
+            runs-here: false
+          - name: windows-x64
+            os: windows-latest
+            rid: win-x64
+            exe: discern.exe
+            runs-here: true
+          - name: linux-x64
+            os: ubuntu-latest
+            rid: linux-x64
+            exe: discern
+            runs-here: true
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Work out the version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::The tag $GITHUB_REF_NAME isn't a version like v1.2.3 or v1.2.3-beta.1."
+              exit 1
+            fi
+          else
+            version="0.0.0-dev.$GITHUB_RUN_NUMBER"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # The project file makes this one self-contained executable: no .NET needed to run it.
+      - name: Build
+        run: >-
+          dotnet publish src/Extras.Cli --configuration Release --runtime ${{ matrix.rid }}
+          -p:Version="$VERSION" --output publish
+
+      - name: Check it starts and reports the right version
+        if: matrix.runs-here
+        run: |
+          reported="$(./publish/${{ matrix.exe }} --version | tr -d '\r')"
+          if [[ "$reported" != "$VERSION" ]]; then
+            echo "::error::The build reports version '$reported', not '$VERSION'."
+            exit 1
+          fi
+
+      # Every Mac program needs at least this basic signature to run on Apple silicon.
+      - name: Check the Mac signature
+        if: runner.os == 'macOS'
+        run: codesign --verify --strict --verbose=2 publish/discern
+
+      - name: Package (Mac, Linux)
+        if: runner.os != 'Windows'
+        run: tar -czf "discern-${{ matrix.name }}.tar.gz" -C publish discern
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path publish/discern.exe -DestinationPath discern-${{ matrix.name }}.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: discern-${{ matrix.name }}
+          path: discern-${{ matrix.name }}.*
+          if-no-files-found: error
+
+  release:
+    name: Draft the release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: discern-*
+          merge-multiple: true
+
+      - name: Add checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt
+
+      # File names carry no version, so ".../releases/latest/download/<file>" always gets the
+      # newest release.
+      - name: Write the install notes
+        run: |
+          cat > notes.md <<'EOF'
+          ## Install
+
+          Discern needs [MakeMKV](https://www.makemkv.com/download/). Quit the MakeMKV app before starting Discern: they can't both use the drive.
+
+          ### Mac
+
+          Open Terminal and paste the line for your Mac. To see which you have, choose Apple menu > About This Mac: "Apple M1" or later means Apple silicon.
+
+          Apple silicon:
+
+          ```bash
+          curl -fsSL __URL__/discern-macos-apple-silicon.tar.gz | tar -xz -C ~ && ~/discern
+          ```
+
+          Intel:
+
+          ```bash
+          curl -fsSL __URL__/discern-macos-intel.tar.gz | tar -xz -C ~ && ~/discern
+          ```
+
+          This puts `discern` in your home folder and starts it. Next time, open Terminal and type `~/discern`.
+
+          If you download the file in a browser instead, macOS won't open it at first, because Discern isn't notarized by Apple. To allow it, go to System Settings > Privacy & Security and choose Open Anyway.
+
+          ### Windows
+
+          Download `discern-windows-x64.zip`, open it, and copy `discern.exe` somewhere handy. Double-click it to start. If Windows says it protected your PC, choose More info, then Run anyway: Discern isn't signed with a paid certificate.
+
+          ### Linux
+
+          ```bash
+          curl -fsSL __URL__/discern-linux-x64.tar.gz | tar -xz -C ~ && ~/discern
+          ```
+
+          To pick folders with a window rather than typing them, install zenity or kdialog.
+
+          ### Checking the download
+
+          `SHA256SUMS.txt` lists each file's SHA-256 checksum.
+          EOF
+          sed -i "s|__URL__|https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME|g" notes.md
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "Discern ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md \
+            "${prerelease[@]}"

@@ -12,7 +12,7 @@ public enum TitleRole
     /// <summary>Another cut of the film on the same disc, e.g. the extended cut.</summary>
     Version,
 
-    /// <summary>An extra listed on dvdcompare.</summary>
+    /// <summary>A named extra (from dvdcompare or TheDiscDB).</summary>
     Extra,
 
     /// <summary>A title that plays several others in a row ("Play All").</summary>
@@ -21,17 +21,33 @@ public enum TitleRole
     /// <summary>The same length as the film: usually the film again (another playlist or language).</summary>
     Duplicate,
 
-    /// <summary>Nothing on dvdcompare has this length.</summary>
+    /// <summary>Not identified: nothing listed has this length, or TheDiscDB doesn't name it.</summary>
     Unknown,
 }
 
-/// <param name="Uncertain">Another listed extra or another title has nearly the same length, so the two could be swapped.</param>
-public sealed record TitleMatch(DiscTitle Title, TitleRole Role, DvdExtra? Extra, FilmVersion? Cut, bool Uncertain, string? Note);
+/// <summary>Where a disc's names came from.</summary>
+public enum NameSource
+{
+    /// <summary>Matched by running time to an edition on dvdcompare.net (or named by hand, with no listing).</summary>
+    DvdCompare,
 
-/// <param name="Disc">The dvdcompare disc heading whose extras matched best, e.g. "DISC TWO (Blu-ray)".</param>
+    /// <summary>This exact disc's entry on TheDiscDB, matched title by title.</summary>
+    TheDiscDb,
+}
+
+/// <param name="Uncertain">Another listed extra or another title has nearly the same length, so the two could be swapped.</param>
+public sealed record TitleMatch(DiscTitle Title, TitleRole Role, ListedExtra? Extra, FilmVersion? Cut, bool Uncertain, string? Note);
+
+/// <param name="Disc">Which disc the names are for: the dvdcompare disc heading whose extras matched best, e.g. "DISC TWO (Blu-ray)", or TheDiscDB's release and disc, e.g. "2022 4K, 4K disc".</param>
 /// <param name="Listed">That disc's listed extras (each once).</param>
-/// <param name="NotFound">Listed extras with no title of their length on this disc.</param>
-public sealed record MatchResult(IReadOnlyList<TitleMatch> Titles, string? Disc, IReadOnlyList<DvdExtra> Listed, IReadOnlyList<DvdExtra> NotFound)
+/// <param name="NotFound">Listed extras with no title on this disc.</param>
+/// <param name="Source">Where the names came from.</param>
+public sealed record MatchResult(
+    IReadOnlyList<TitleMatch> Titles,
+    string? Disc,
+    IReadOnlyList<ListedExtra> Listed,
+    IReadOnlyList<ListedExtra> NotFound,
+    NameSource Source = NameSource.DvdCompare)
 {
     public int ExtrasFound => Listed.Count - NotFound.Count;
 }
@@ -104,7 +120,7 @@ public static class TitleMatcher
     /// One title per extra and one extra per title, closest lengths first. Ties keep the disc's
     /// order and dvdcompare's order, which usually agree.
     /// </summary>
-    private static List<(DiscTitle Title, DvdExtra Extra)> Assign(IReadOnlyList<DiscTitle> titles, IReadOnlyList<DvdExtra> extras)
+    private static List<(DiscTitle Title, ListedExtra Extra)> Assign(IReadOnlyList<DiscTitle> titles, IReadOnlyList<ListedExtra> extras)
     {
         var candidates =
             from t in titles.Select((title, order) => (title, order))
@@ -115,8 +131,8 @@ public static class TitleMatcher
             select (t.title, e.extra);
 
         var usedTitles = new HashSet<int>();
-        var usedExtras = new HashSet<DvdExtra>();
-        var assigned = new List<(DiscTitle, DvdExtra)>();
+        var usedExtras = new HashSet<ListedExtra>();
+        var assigned = new List<(DiscTitle, ListedExtra)>();
         foreach (var (title, extra) in candidates)
         {
             if (usedTitles.Contains(title.Index) || usedExtras.Contains(extra))
@@ -133,7 +149,7 @@ public static class TitleMatcher
     /// A listed extra with nested items (e.g. "Deleted Scenes" over each scene) is usually a
     /// play-all of them. When the scenes were found as titles too, the play-all is a duplicate.
     /// </summary>
-    private static void MarkPlayAllsAmongExtras(Dictionary<int, TitleMatch> byTitle, IReadOnlyList<DvdExtra> extras)
+    private static void MarkPlayAllsAmongExtras(Dictionary<int, TitleMatch> byTitle, IReadOnlyList<ListedExtra> extras)
     {
         foreach (var match in byTitle.Values.ToList())
         {
@@ -153,7 +169,7 @@ public static class TitleMatcher
     /// A title made of other titles' segments plays them in a row. Only for titles nothing else
     /// claimed, and never the longest title (the film is often made of several segments).
     /// </summary>
-    private static void MarkPlayAllsBySegments(IReadOnlyList<DiscTitle> titles, Dictionary<int, TitleMatch> byTitle, DiscTitle? longest)
+    internal static void MarkPlayAllsBySegments(IReadOnlyList<DiscTitle> titles, Dictionary<int, TitleMatch> byTitle, DiscTitle? longest)
     {
         var segments = titles.ToDictionary(t => t.Index, t => t.SegmentNumbers);
         foreach (var title in titles.Where(t => !byTitle.ContainsKey(t.Index) && t != longest && segments[t.Index].Count >= 2))

@@ -40,7 +40,7 @@ public static partial class PathInput
         if (path == "~")
             path = homeDirectory;
         else if (path.StartsWith("~/", StringComparison.Ordinal) || (isWindows && path.StartsWith(@"~\", StringComparison.Ordinal)))
-            path = Path.Join(homeDirectory, path[2..]);
+            path = homeDirectory.TrimEnd('/', '\\') + (isWindows ? '\\' : '/') + path[2..];
 
         // Drop trailing separators, but keep a root such as "/" or "C:\".
         var trimmed = path.TrimEnd('/', '\\');

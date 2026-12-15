@@ -20,9 +20,6 @@ internal static class Ui
     public static string Size(long bytes) =>
         bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : $"{Math.Max(bytes, 0) / 1e6:0} MB";
 
-    public static void Title(string text) =>
-        AnsiConsole.Write(new Rule($"[bold]{Markup.Escape(text)}[/]").LeftJustified().RuleStyle("grey"));
-
     public static void Step(string text)
     {
         AnsiConsole.WriteLine();
@@ -37,17 +34,31 @@ internal static class Ui
 
     public static void Error(string text) => AnsiConsole.MarkupLine($"[red]✗ {Markup.Escape(text)}[/]");
 
-    /// <summary>A pick-one menu (arrow keys and Enter). Labels are plain text.</summary>
-    public static T? Menu<T>(string question, IEnumerable<Choice<T>> choices)
+    /// <summary>
+    /// A pick-one menu (arrow keys and Enter). Labels are plain text. <paramref name="onEscape"/>
+    /// is what Esc picks (Esc does nothing without it); <paramref name="selected"/> is where the
+    /// highlight starts (the first choice without it).
+    /// </summary>
+    public static T? Menu<T>(string question, IEnumerable<Choice<T>> choices, Choice<T>? onEscape = null, Choice<T>? selected = null)
     {
-        var picked = AnsiConsole.Prompt(
-            new SelectionPrompt<Choice<T>>()
-                .Title(Markup.Escape(question))
-                .PageSize(15)
-                .MoreChoicesText("[grey](more below: use the arrow keys)[/]")
-                .UseConverter(choice => Markup.Escape(choice.Label))
-                .AddChoices(choices));
-        return picked.Value;
+        var prompt = new SelectionPrompt<Choice<T>>()
+            .Title(Markup.Escape(question))
+            .PageSize(15)
+            .MoreChoicesText("[grey](more below: use the arrow keys)[/]")
+            .UseConverter(choice => Markup.Escape(choice.Label))
+            .AddChoices(choices);
+        if (onEscape is not null)
+            prompt.AddCancelResult(onEscape);
+        if (selected is not null)
+            prompt.DefaultValue(selected);
+        return AnsiConsole.Prompt(prompt).Value;
+    }
+
+    /// <summary>The key pressed since the last call, if any, without waiting.</summary>
+    public static ConsoleKey? KeyPressed()
+    {
+        var input = AnsiConsole.Console.Input;
+        return input.IsKeyAvailable() ? input.ReadKey(intercept: true)?.Key : null;
     }
 
     /// <summary>

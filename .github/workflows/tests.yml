@@ -29,3 +29,22 @@ jobs:
 
       - name: Run the tests
         run: dotnet test Discern.slnx --configuration Release
+
+  install-scripts:
+    name: Check the install scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check install.sh with ShellCheck, as plain sh
+        run: shellcheck --shell=sh --severity=warning install/install.sh
+
+      - name: Check install.ps1 parses in PowerShell
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install/install.ps1", [ref] $null, [ref] $errors) | Out-Null
+          if ($errors) {
+            $errors | ForEach-Object { Write-Host "::error file=install/install.ps1,line=$($_.Extent.StartLineNumber)::$($_.Message)" }
+            exit 1
+          }

@@ -38,12 +38,36 @@ The Northman (2022)/
 
 ## Install
 
-Download the file for your computer from the [latest release](../../releases/latest): Mac (Apple
-silicon or Intel), Windows or Linux. It's a single program that needs nothing else installed
-except [MakeMKV](https://www.makemkv.com). The release page has the steps for each system,
-including a one-line Terminal command for Macs.
+**Mac or Linux:** open Terminal, paste this line and press Return. Then open a new Terminal
+window and type `discern`.
 
-Quit the MakeMKV app before starting Discern: they can't both use the drive.
+```bash
+curl -fsSL https://github.com/TannerLivingston/discern/releases/latest/download/install.sh | sh
+```
+
+**Windows:** open PowerShell (type PowerShell in the Start menu), paste this line and press
+Enter. Then type `discern`.
+
+```powershell
+irm https://github.com/TannerLivingston/discern/releases/latest/download/install.ps1 | iex
+```
+
+The installer downloads the build for your computer from the
+[latest release](https://github.com/TannerLivingston/discern/releases/latest), checks it against
+the release's checksums, and adds it to your PATH, so from then on you start Discern by typing
+`discern`. It needs no administrator password. Run the same line again to update.
+
+Discern is a single program that needs nothing else installed except
+[MakeMKV](https://www.makemkv.com). Quit the MakeMKV app before starting Discern: they can't both
+use the drive.
+
+| | Installed in | To remove it |
+|---|---|---|
+| Mac, Linux | `~/.local/bin/discern` | Delete that file (and the PATH line the installer added to `~/.zshrc` or your shell's profile, if you like) |
+| Windows | `%LOCALAPPDATA%\Programs\Discern\discern.exe` | Delete that folder |
+
+The install scripts are [`install/install.sh`](install/install.sh) and
+[`install/install.ps1`](install/install.ps1), if you'd like to read them first.
 
 ## Run from source
 
@@ -80,8 +104,9 @@ git push origin v0.2.0
 ```
 
 GitHub then runs the tests on Mac, Windows and Linux, builds a single executable for each
-(`.github/workflows/release.yml`), and creates a **draft** release with them, install steps and
-checksums. Open it under Releases, add what's new, and publish it; nothing is public until then.
+(`.github/workflows/release.yml`), installs each one with its install script and the one-line
+command the notes give, and creates a **draft** release with the builds, the install scripts,
+install steps and checksums. Open it under Releases, add what's new, and publish it; nothing is public until then.
 A tag with a hyphen, such as `v0.2.0-beta.1`, is marked as a pre-release. To build without
 releasing, run the Release workflow by hand from the Actions tab.
 

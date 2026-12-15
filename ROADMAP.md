@@ -86,20 +86,36 @@ deleted scene, trailer) and its name. Discern has all of that once the checklist
 
 ## Install with Homebrew and winget
 
-Releases are on GitHub for now: one executable each for Mac (Apple silicon, Intel), Windows and
-Linux, built by the release workflow. Package managers would make installing and updating one
-command, and avoid the warnings a browser download gets.
+Releases are on GitHub for now, with install scripts: one line pasted into Terminal or PowerShell
+installs Discern so typing `discern` starts it, and the same line updates it. Package managers
+would add updates alongside everything else (`brew upgrade`, `winget upgrade`), and the trust of
+a catalogue people already use.
 
 - **Homebrew (Mac and Linux):** a tap, a separate repository named `homebrew-tap` holding a
   `discern.rb` formula that downloads the release archives, with checksums from the release's
-  `SHA256SUMS.txt`. Then `brew install <owner>/tap/discern` and `brew upgrade`. Homebrew downloads
+  `SHA256SUMS.txt`. Then `brew install TannerLivingston/tap/discern` and `brew upgrade`. Homebrew downloads
   don't get macOS's "can't be checked" block, so no Privacy & Security step. The formula's notes
-  can point to `brew install --cask makemkv`. The release workflow could update the formula on each
-  release (it needs a token that can write to the tap). Homebrew's main catalogue only takes
-  established projects and builds them from source, so that's for later.
+  must send people to makemkv.com for MakeMKV: Homebrew disabled its MakeMKV cask on 2026-09-01
+  because MakeMKV isn't notarized. The release workflow could update the formula on each release
+  (it needs a token that can write to the tap).
+- **Homebrew's main catalogue (`homebrew/core`), later:** no review of the app itself is needed
+  for a tap, but the main catalogue only takes software with public interest beyond its author.
+  Submitting it yourself needs 225 stars, 90 forks or 90 watchers on GitHub; someone else
+  submitting it needs 75 stars, 30 forks or 30 watchers; and the repository must be at least 30
+  days old. Otherwise Discern fits: open source, stable tagged releases, and .NET 10 apps are
+  accepted (DiscordChatExporter, undercutf1), as are ripping tools (dvdbackup, libdvdcss, libaacs).
+  Homebrew would build it from source with its own .NET (the SDK is about 650 MB), not use the
+  release executable. Its `test` block should exercise something real, not only `--version`.
+  Casks are no route: open-source command-line tools belong in core, and casks must be notarized.
+  (Checked 2026-12-14 in Homebrew's Package Acceptance Policy and Acceptable Formulae pages.)
 - **winget (Windows):** a manifest for the release zip, as a portable app so `discern` works in
-  any terminal, submitted as a pull request to `microsoft/winget-pkgs`. Tools such as
-  `wingetcreate` can submit each new version from the release workflow.
+  any terminal, submitted as a pull request to `microsoft/winget-pkgs`. There's no popularity bar
+  and authors submit their own apps (after signing Microsoft's contributor agreement). Each
+  submission is checked automatically: valid manifest, a download from the project's own releases,
+  malware scans, and a test install; then a volunteer moderator approves it. Anything a scan flags
+  is refused, however legitimate, so check the executable with an online virus scanner first;
+  unsigned single-file apps can trip antivirus heuristics. MakeMKV itself is in winget. Tools
+  such as `wingetcreate` can submit each new version from the release workflow.
 - **Maybe:** `dotnet tool install -g discern` from NuGet (a 2 MB build, for people who already have
   .NET), and Linux and Windows builds for ARM.
 - **Signing, if the warnings put people off:** Apple's notarization (Apple Developer Program,

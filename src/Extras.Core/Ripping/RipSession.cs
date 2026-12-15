@@ -28,6 +28,9 @@ public sealed class RipSession(MakeMkvClient makeMkv, int driveIndex, Func<strin
 
     private readonly Func<string, TimeSpan?> _readDuration = readDuration ?? MkvDuration.TryRead;
 
+    /// <summary>Which audio and subtitle languages to keep. All of them unless set.</summary>
+    public TrackLanguages Languages { get; set; } = TrackLanguages.All;
+
     /// <summary>Raw makemkvcon output of the last rip, for the run log.</summary>
     public IReadOnlyList<string> LastOutput { get; private set; } = [];
 
@@ -46,7 +49,7 @@ public sealed class RipSession(MakeMkvClient makeMkv, int driveIndex, Func<strin
     {
         var index = title.Title.Index;
         var folder = writer.NewTitleFolder(index);
-        var run = await makeMkv.RipTitleAsync(driveIndex, index, folder, progress, cancellationToken);
+        var run = await makeMkv.RipTitleAsync(driveIndex, index, folder, progress, cancellationToken, Languages.SelectionRuleFor(title.Title));
         LastOutput = run.Output;
 
         if (run.TitlesFailed > 0)

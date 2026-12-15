@@ -127,6 +127,22 @@ public class RipPlanTests : IDisposable
     }
 
     [Fact]
+    public void A_film_already_in_the_folder_is_unticked_too()
+    {
+        Directory.CreateDirectory(_movie);
+        File.WriteAllText(InMovie("The Northman (2022).mkv"), "ripped last time");
+        var plan = NorthmanPlan();
+
+        var unticked = plan.UntickAlreadySaved();
+
+        Assert.Same(plan.Film, Assert.Single(unticked));
+        Assert.False(plan.Film!.Ticked);
+        Assert.True(plan.Film.AlreadySaved);
+        Assert.False(plan.FilmAlreadySaved); // nothing to ask unless it's ticked again
+        Assert.True(Title(plan, 1).Ticked);
+    }
+
+    [Fact]
     public void A_film_already_in_the_folder_is_noticed()
     {
         var plan = NorthmanPlan();

@@ -29,6 +29,8 @@ internal sealed partial class MainFlow
             choices.Add(new("Rename a title, change its folder, or mark the film…", "edit"));
             if (hidden > 0)
                 choices.Add(new(showShort ? "Hide the short unidentified titles" : $"Show {hidden} short unidentified title{(hidden == 1 ? "" : "s")}", "short"));
+            if (LanguagesOnDisc(plan) is var (audio, subtitles) && audio.Count + subtitles.Count > 0)
+                choices.Add(new($"Audio and subtitle languages… ({LanguagesSummary(plan)})", "languages"));
             choices.Add(new("Change where it's saved…", "destination"));
             choices.Add(new("Quit without ripping", "quit"));
 
@@ -49,6 +51,9 @@ internal sealed partial class MainFlow
                     break;
                 case "destination":
                     ChangeDestination(settings, plan);
+                    break;
+                case "languages":
+                    ChooseLanguages(plan);
                     break;
             }
         }
@@ -115,6 +120,7 @@ internal sealed partial class MainFlow
         var hidden = plan.Titles.Count - visible.Count;
         if (hidden > 0)
             Ui.Info($"{hidden} short unidentified title{(hidden == 1 ? "" : "s")} hidden (menus, logos and the like).");
+        ShowLanguages(plan);
     }
 
     private static string DescribeMarkup(PlannedTitle title)
@@ -141,8 +147,33 @@ internal sealed partial class MainFlow
         if (title.Match.Extra is { IsStartupTrailer: true })
             text += " [grey](start-up trailer)[/]";
         if (title.AlreadySaved)
-            text += " [grey](already saved)[/]";
+            text += " [green](already saved)[/]";
         return text;
+    }
+
+    /// <summary>
+    /// Says which titles are already in the film's folder and were unticked for that reason, so
+    /// nothing is ripped twice by accident.
+    /// </summary>
+    private static void ReportAlreadySaved(RipPlan plan, IReadOnlyList<PlannedTitle> unticked)
+    {
+        if (unticked.Count == 0)
+            return;
+
+        var paths = plan.Paths();
+        var folder = Path.GetFileName(plan.MovieFolder);
+        if (unticked.FirstOrDefault(t => t.Role == PlannedRole.Film) is { } film)
+            AnsiConsole.MarkupLine($"[green]✓[/] The film is already saved in {Markup.Escape(folder)} as {Markup.Escape(Path.GetFileName(paths[film]))}, so it's unticked. "
+                                   + "[grey]Tick it to keep both copies or replace that one.[/]");
+
+        var extras = unticked.Where(t => t.Role != PlannedRole.Film).ToList();
+        if (extras.Count > 0)
+        {
+            var names = string.Join(", ", extras.Take(5).Select(t => t.Name)) + (extras.Count > 5 ? ", …" : "");
+            var where = unticked.Count > extras.Count ? "there too" : $"in {folder}";
+            AnsiConsole.MarkupLine($"[green]✓[/] {(extras.Count == 1 ? "1 extra is" : $"{extras.Count} extras are")} already saved {Markup.Escape(where)}, so "
+                                   + $"{(extras.Count == 1 ? "it's" : "they're")} unticked: {Markup.Escape(names)}.");
+        }
     }
 
     /// <summary>Plain text for menus: number, length, what it is and where it goes.</summary>
@@ -161,7 +192,8 @@ internal sealed partial class MainFlow
                 _ => title.Name,
             },
         };
-        return $"#{title.Title.Index,-3} {Durations.Format(title.Title.Duration),8}  {what}  →  {Path.GetRelativePath(plan.MovieFolder, paths[title])}";
+        var saved = title.AlreadySaved ? "  (already saved)" : "";
+        return $"#{title.Title.Index,-3} {Durations.Format(title.Title.Duration),8}  {what}  →  {Path.GetRelativePath(plan.MovieFolder, paths[title])}{saved}";
     }
 
     private static void ChooseTitles(RipPlan plan, bool showShort)
@@ -265,9 +297,7 @@ internal sealed partial class MainFlow
             switch (next)
             {
                 case null:
-                    var alreadySaved = plan.UntickAlreadySaved();
-                    if (alreadySaved.Count > 0)
-                        Ui.Info($"{alreadySaved.Count} extra(s) are already in this folder, so they're unticked.");
+                    ReportAlreadySaved(plan, plan.UntickAlreadySaved());
                     return;
 
                 case "rename":
@@ -355,6 +385,7 @@ internal sealed partial class MainFlow
 
         AnsiConsole.Write(tree);
         Ui.Info($"{ticked.Count} title{(ticked.Count == 1 ? "" : "s")}, about {Ui.Size(plan.TickedBytes)}, written straight to {plan.MovieFolder}.");
+        ShowLanguages(plan);
         Ui.Info("MakeMKV reads the disc's layout again before each title, so each one starts with a short pause.");
         if (plan.ReplaceExistingFilm && plan.Film is { Ticked: true })
             Ui.Warning("The film already in the folder will be replaced.");

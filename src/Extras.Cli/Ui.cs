@@ -64,6 +64,19 @@ internal static class Ui
     /// <summary>
     /// Waits for Enter (returns false) or <paramref name="otherKey"/> (returns true); other keys are ignored.
     /// </summary>
+    /// <summary>Waits for Enter (null) or one of <paramref name="keys"/>.</summary>
+    public static ConsoleKey? WaitForEnterOrAny(params ConsoleKey[] keys)
+    {
+        while (true)
+        {
+            var key = AnsiConsole.Console.Input.ReadKey(intercept: true);
+            if (key is null || key.Value.Key == ConsoleKey.Enter)
+                return null;
+            if (keys.Contains(key.Value.Key))
+                return key.Value.Key;
+        }
+    }
+
     public static bool WaitForEnterOr(ConsoleKey otherKey)
     {
         while (true)

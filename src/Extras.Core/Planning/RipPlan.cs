@@ -96,6 +96,9 @@ public sealed class RipPlan
 
     public MatchResult MatchResult { get; }
 
+    /// <summary>Which audio and subtitle languages to keep.</summary>
+    public TrackLanguages Languages { get; set; } = TrackLanguages.All;
+
     /// <summary>Set when the user chose to replace a film already in the folder.</summary>
     public bool ReplaceExistingFilm { get; set; }
 
@@ -163,13 +166,14 @@ public sealed class RipPlan
     }
 
     /// <summary>
-    /// Unticks extras whose file is already in the library (e.g. the same disc ripped before),
-    /// and returns them. The film is left for the user to decide.
+    /// Unticks titles whose file is already in the library (e.g. the same disc ripped before, or a
+    /// rip that stopped part way), the film included, and returns them. Ticking the film again
+    /// leads to <see cref="FilmAlreadySaved"/>: keep both copies, or replace the old one.
     /// </summary>
     public IReadOnlyList<PlannedTitle> UntickAlreadySaved()
     {
         var paths = Paths();
-        var saved = Titles.Where(t => t.Ticked && t.Role != PlannedRole.Film && File.Exists(paths[t])).ToList();
+        var saved = Titles.Where(t => t.Ticked && File.Exists(paths[t])).ToList();
         foreach (var title in saved)
         {
             title.Ticked = false;

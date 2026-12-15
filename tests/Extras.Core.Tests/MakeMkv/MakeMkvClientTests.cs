@@ -156,7 +156,141 @@ public class MakeMkvClientTests
         Assert.True(result.Succeeded);
         Assert.Equal(1, result.TitlesSaved);
         Assert.Equal(1.0, progress[^1].Fraction);
-        Assert.Equal("Saving to MKV file", progress[^1].Stage);
+        Assert.Equal("Saving all titles to MKV files", progress[^1].Stage);
+    }
+
+    [Fact]
+    public async Task Progress_counts_only_the_copy_not_reading_the_disc_first()
+    {
+        // MakeMKV's total runs to 100% for each task; the first two only read the disc.
+        var fake = new FakeMakeMkv { Reply = _ => FakeMakeMkv.RipSucceeded };
+        var progress = new List<RipProgress>();
+
+        await new MakeMkvClient(fake).RipTitleAsync(0, 3, "/x", new Recorder<RipProgress>(progress), CancellationToken.None);
+
+        var reading = progress.TakeWhile(p => !p.Copying).ToList();
+        Assert.Equal(5, reading.Count); // 2 while finding the drive, 3 while reading the disc
+        Assert.All(reading, p => Assert.Equal(0, p.Fraction));
+        Assert.Equal("Opening Blu-ray disc", reading[^1].Stage);
+
+        var copying = progress.Skip(reading.Count).ToList();
+        Assert.All(copying, p => Assert.True(p.Copying));
+        Assert.Equal([0, 0.5, 1.0], copying.Select(p => p.Fraction));
+    }
+
+    [Theory]
+    [InlineData("""PRGT:9999,0,"Sauvegarde des titres" """, """PRGC:5017,0,"Sauvegarde du fichier MKV" """)] // another language: the step's code
+    [InlineData("""PRGT:9999,0,"Saving all titles to MKV files" """, """PRGC:9998,0,"Copying" """)] // an unfamiliar code: the name
+    public async Task The_copy_is_recognised_by_its_code_or_its_name(string task, string step)
+    {
+        var fake = new FakeMakeMkv { Reply = _ => [task.TrimEnd(), step.TrimEnd(), "PRGV:0,32768,65536", "PRGV:0,65536,65536"] };
+        var progress = new List<RipProgress>();
+
+        await new MakeMkvClient(fake).RipTitleAsync(0, 3, "/x", new Recorder<RipProgress>(progress), CancellationToken.None);
+
+        Assert.All(progress, p => Assert.True(p.Copying));
+        Assert.Equal([0.5, 1.0], progress.Select(p => p.Fraction));
+    }
+
+    // The drive dropping out of sight between titles (a Mac quirk, seen 2026-12-15).
+
+    private static (MakeMkvClient Client, FakeMakeMkv Fake, List<TimeSpan> Waits) DriveDropsOut(
+        Func<int, string[]> rip, Func<int, string[]> driveList)
+    {
+        int rips = 0, lists = 0;
+        var fake = new FakeMakeMkv { Reply = args => args.Contains("mkv") ? rip(++rips) : driveList(++lists) };
+        var waits = new List<TimeSpan>();
+        var client = new MakeMkvClient(fake) { Delay = (wait, _) => { waits.Add(wait); return Task.CompletedTask; } };
+        return (client, fake, waits);
+    }
+
+    private static string[] Commands(FakeMakeMkv fake) => fake.Calls.Select(c => c.Contains("mkv") ? "mkv" : "info").ToArray();
+
+    [Fact]
+    public async Task A_rip_that_cant_find_the_drive_waits_for_it_and_tries_again()
+    {
+        var (client, fake, waits) = DriveDropsOut(
+            rip: n => n == 1 ? FakeMakeMkv.RipNoDrive : FakeMakeMkv.RipSucceeded,
+            driveList: n => n < 3 ? FakeMakeMkv.DriveListNoDrive : FakeMakeMkv.DriveListWithDisc);
+        var progress = new List<RipProgress>();
+
+        var result = await client.RipTitleAsync(0, 3, "/x", new Recorder<RipProgress>(progress), CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.False(result.DriveMissing);
+        Assert.Equal(["mkv", "info", "info", "info", "mkv"], Commands(fake));
+        Assert.Equal(3, waits.Count);
+        Assert.Contains(progress, p => p.Stage == MakeMkvClient.WaitingForDriveStage);
+        // The saved log keeps both attempts.
+        Assert.Contains(result.Output, l => l.StartsWith("MSG:5042"));
+        Assert.Contains(result.Output, l => l.StartsWith("MSG:5036"));
+    }
+
+    [Fact]
+    public async Task A_drive_that_never_comes_back_fails_after_the_wait_with_a_clear_message()
+    {
+        var (client, fake, waits) = DriveDropsOut(rip: _ => FakeMakeMkv.RipNoDrive, driveList: _ => FakeMakeMkv.DriveListNoDrive);
+
+        var result = await client.RipTitleAsync(0, 3, "/x", null, CancellationToken.None);
+
+        Assert.True(result.DriveMissing);
+        Assert.Single(Commands(fake), "mkv");
+        Assert.Equal(MakeMkvClient.DriveWaitLimit, TimeSpan.FromTicks(waits.Sum(w => w.Ticks)));
+        Assert.StartsWith("MakeMKV lost sight of the drive", MakeMkvClient.ExplainFailure(result));
+    }
+
+    [Fact]
+    public async Task A_drive_that_comes_back_empty_stops_the_wait()
+    {
+        var (client, fake, _) = DriveDropsOut(rip: _ => FakeMakeMkv.RipNoDrive, driveList: _ => FakeMakeMkv.RealDriveListNoDisc);
+
+        var result = await client.RipTitleAsync(0, 3, "/x", null, CancellationToken.None);
+
+        Assert.True(result.DriveMissing);
+        Assert.Equal(["mkv", "info"], Commands(fake));
+    }
+
+    [Fact]
+    public async Task It_tries_three_times_at_most()
+    {
+        var (client, fake, _) = DriveDropsOut(rip: _ => FakeMakeMkv.RipNoDrive, driveList: _ => FakeMakeMkv.DriveListWithDisc);
+
+        var result = await client.RipTitleAsync(0, 3, "/x", null, CancellationToken.None);
+
+        Assert.True(result.DriveMissing);
+        Assert.Equal(["mkv", "info", "mkv", "info", "mkv"], Commands(fake));
+    }
+
+    [Fact]
+    public async Task Other_failures_are_not_retried()
+    {
+        // A read error, and "Failed to open disc" with the drive in sight: waiting won't help.
+        string[] cantOpen = ["""DRV:0,2,999,1,"BD-RE HL-DT-ST BD-RE BU40N 1.03 SERIAL12345","APOLLO_13","/dev/rdisk4" """.TrimEnd(),
+                             """MSG:5010,0,0,"Failed to open disc","Failed to open disc" """.TrimEnd()];
+        foreach (var reply in new[] { FakeMakeMkv.RipFailed, cantOpen })
+        {
+            var (client, fake, waits) = DriveDropsOut(rip: _ => reply, driveList: _ => FakeMakeMkv.DriveListWithDisc);
+
+            var result = await client.RipTitleAsync(0, 3, "/x", null, CancellationToken.None);
+
+            Assert.False(result.DriveMissing);
+            Assert.Single(fake.Calls);
+            Assert.Empty(waits);
+        }
+    }
+
+    [Fact]
+    public async Task Progress_never_goes_back_during_the_copy()
+    {
+        var fake = new FakeMakeMkv
+        {
+            Reply = _ => ["""PRGT:5024,0,"Saving all titles to MKV files" """.TrimEnd(), "PRGV:0,40000,65536", "PRGV:0,1000,65536", "PRGV:0,50000,65536"],
+        };
+        var progress = new List<RipProgress>();
+
+        await new MakeMkvClient(fake).RipTitleAsync(0, 3, "/x", new Recorder<RipProgress>(progress), CancellationToken.None);
+
+        Assert.Equal([40000 / 65536.0, 40000 / 65536.0, 50000 / 65536.0], progress.Select(p => p.Fraction));
     }
 
     [Fact]

@@ -18,12 +18,13 @@ later, such as laying files out for Plex instead of Jellyfin.
 Early: the disc lookup and checklist have been run against a real disc (E.T.'s 2022 4K disc),
 but nothing has been ripped from one yet. The app can:
 
-- remember your library folders (e.g. Movies and TV Shows), picked with Finder or File Explorer; press L when the app starts to switch
+- remember your library folders (e.g. Movies and TV Shows), picked with Finder or File Explorer; press F when the app starts to switch
+- keep only the audio and subtitle languages you want (press L when the app starts, e.g. English and French) to save space, with a per-disc change in the checklist
 - find your disc and read its titles with MakeMKV
 - look the disc up on TheDiscDB by its fingerprint (the sizes of its video files), and name the film and every extra from its entry
 - for discs TheDiscDB doesn't know (or if you'd rather), search dvdcompare.net for the film while the disc is read, and rank the film's editions by how many of their extras are on your disc
 - show a checklist of the disc's titles, named and sorted into Jellyfin's folders, where you tick what to rip, rename, move or mark the film
-- rip the ticked titles straight into the film's folder on your NAS, checking each file's length before naming it, and never replacing a file that's already there
+- rip the ticked titles straight into the film's folder on your NAS, checking each file's length before naming it, and never replacing a file that's already there; titles already in the folder, the film included, start unticked and are marked "already saved"
 - stop MakeMKV and delete unfinished files however it's closed (Ctrl+C, closing the window, logging out); after a force-quit, the next rip of that film offers to delete what was left
 
 ```
@@ -55,11 +56,13 @@ irm https://github.com/TannerLivingston/discern/releases/latest/download/install
 The installer downloads the build for your computer from the
 [latest release](https://github.com/TannerLivingston/discern/releases/latest), checks it against
 the release's checksums, and adds it to your PATH, so from then on you start Discern by typing
-`discern`. It needs no administrator password. Run the same line again to update.
+`discern`. It needs no administrator password. Run the same line again to update. Each release
+is installed with these lines on fresh Mac, Linux and Windows machines once it's published
+([`check-release.yml`](.github/workflows/check-release.yml)).
 
 Discern is a single program that needs nothing else installed except
 [MakeMKV](https://www.makemkv.com). Quit the MakeMKV app before starting Discern: they can't both
-use the drive.
+use the drive. While it rips, Discern keeps the computer from going to sleep.
 
 | | Installed in | To remove it |
 |---|---|---|
@@ -107,6 +110,7 @@ GitHub then runs the tests on Mac, Windows and Linux, builds a single executable
 (`.github/workflows/release.yml`), installs each one with its install script and the one-line
 command the notes give, and creates a **draft** release with the builds, the install scripts,
 install steps and checksums. Open it under Releases, add what's new, and publish it; nothing is public until then.
+Publishing it runs `check-release.yml`, which installs it from GitHub with the README's lines.
 A tag with a hyphen, such as `v0.2.0-beta.1`, is marked as a pre-release. To build without
 releasing, run the Release workflow by hand from the Actions tab.
 

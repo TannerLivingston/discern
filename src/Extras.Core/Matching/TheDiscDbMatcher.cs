@@ -150,7 +150,7 @@ public static class TheDiscDbMatcher
         var name = entry.Name.Trim();
         if (name.Length == 0 || Simplify(name) == Simplify(film.Name) || new FilmVersion(name, null, null).IsGeneric)
             return null;
-        return FileNamer.ToSafeFileStem(name);
+        return FileNamer.ToSafeName(name);
     }
 
     /// <summary>Letters and digits only, so "E.T. The Extra-Terrestrial" equals "E.T. the Extra-Terrestrial".</summary>
@@ -173,7 +173,7 @@ public static class TheDiscDbMatcher
             _ => (ExtraKind?)null,
         };
 
-        return new ListedExtra(FileNamer.ToSafeFileStem(name), name, entry.Duration, 0, null, null, null, kind);
+        return new ListedExtra(FileNamer.ToSafeName(name), name, entry.Duration, 0, null, null, null, kind);
     }
 
     private static string Fallback(KnownTitle entry) => entry.ItemType switch

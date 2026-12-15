@@ -82,13 +82,55 @@ internal sealed class FakeMakeMkv : IMakeMkvRunner
         return lines.ToArray();
     }
 
+    /// <summary>
+    /// A rip as makemkvcon reports it: three tasks (finding the drive, reading the disc's
+    /// structure again, saving the title), each with its own total running from 0 to 65536.
+    /// </summary>
     public static readonly string[] RipSucceeded =
     [
-        """PRGT:5018,0,"Saving to MKV file" """.TrimEnd(),
+        """PRGT:5018,0,"Scanning CD-ROM devices" """.TrimEnd(),
+        """PRGC:5018,0,"Scanning CD-ROM devices" """.TrimEnd(),
+        "PRGV:0,0,65536",
+        "PRGV:65536,65536,65536",
+        """PRGT:3404,0,"Opening Blu-ray disc" """.TrimEnd(),
+        """PRGC:3400,0,"Processing AV clips" """.TrimEnd(),
+        "PRGV:0,0,65536",
+        "PRGV:40000,30000,65536",
+        "PRGV:65536,65536,65536",
+        """PRGT:5024,0,"Saving all titles to MKV files" """.TrimEnd(),
+        """PRGC:5017,0,"Saving to MKV file" """.TrimEnd(),
         "PRGV:0,0,65536",
         "PRGV:30000,32768,65536",
         "PRGV:65536,65536,65536",
         """MSG:5036,260,1,"Copy complete. 1 titles saved.","Copy complete. %1 titles saved.","1" """.TrimEnd(),
+    ];
+
+    /// <summary>
+    /// makemkvcon -r mkv on a Mac when the drive had dropped out of sight, recorded 2026-12-15
+    /// (a second after the previous title's rip ended).
+    /// </summary>
+    public static readonly string[] RipNoDrive =
+    [
+        """MSG:1005,0,1,"MakeMKV v1.18.3 darwin(arm64-release) started","%1 started","MakeMKV v1.18.3 darwin(arm64-release)" """.TrimEnd(),
+        """PRGT:5018,0,"Scanning CD-ROM devices" """.TrimEnd(),
+        """PRGC:5018,0,"Scanning CD-ROM devices" """.TrimEnd(),
+        "PRGV:0,0,65536",
+        "PRGV:65536,65536,65536",
+        """MSG:5042,0,0,"The program can't find any usable optical drives.","The program can't find any usable optical drives." """.TrimEnd(),
+        """DRV:0,256,999,0,"","","" """.TrimEnd(),
+        """DRV:1,256,999,0,"","","" """.TrimEnd(),
+        """DRV:15,256,999,0,"","","" """.TrimEnd(),
+        "PRGV:0,65536,65536",
+        "PRGV:0,0,65536",
+        """MSG:5010,0,0,"Failed to open disc","Failed to open disc" """.TrimEnd(),
+    ];
+
+    /// <summary>The drive list while the drive is out of sight: every slot empty.</summary>
+    public static readonly string[] DriveListNoDrive =
+    [
+        """DRV:0,256,999,0,"","","" """.TrimEnd(),
+        """DRV:1,256,999,0,"","","" """.TrimEnd(),
+        """MSG:5010,0,0,"Failed to open disc","Failed to open disc" """.TrimEnd(),
     ];
 
     public static readonly string[] RipFailed =

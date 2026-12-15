@@ -39,7 +39,7 @@ public class TheDiscDbMatcherTests
         Assert.Null(film.Cut);
 
         Assert.Equal("The E.T. Journals", Extra(match, "00302.mpls").Title);
-        Assert.Equal("Marketing E.T.", Extra(match, "00317.mpls").Title);
+        Assert.Equal("Marketing E.T", Extra(match, "00317.mpls").Title);
         Assert.Equal("The Music of E.T. - A Discussion with John Williams", Extra(match, "00146.m2ts").Title);
         Assert.Equal("The Music of E.T.: A Discussion with John Williams", Extra(match, "00146.m2ts").RawTitle);
         Assert.Equal(ExtraKind.DeletedScenes, Extra(match, "00141.m2ts").Kind);
@@ -73,7 +73,7 @@ public class TheDiscDbMatcherTests
         var trailer = plan.Titles.Single(t => t.Title.SourceFile == "00148.m2ts");
         Assert.Equal(Path.Combine(folder, "trailers", "Theatrical Trailer.mkv"), paths[trailer]);
         var marketing = plan.Titles.Single(t => t.Title.SourceFile == "00317.mpls");
-        Assert.Equal(Path.Combine(folder, "featurettes", "Marketing E.T..mkv"), paths[marketing]);
+        Assert.Equal(Path.Combine(folder, "featurettes", "Marketing E.T.mkv"), paths[marketing]);
         Assert.False(plan.Titles.Single(t => t.Title.SourceFile == "00050.mpls").Ticked);
     }
 

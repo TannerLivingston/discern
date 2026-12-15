@@ -4,6 +4,7 @@ using Extras.Core.DvdCompare;
 using Extras.Core.MakeMkv;
 using Extras.Core.Matching;
 using Extras.Core.Output;
+using Extras.Core.Paths;
 using Extras.Core.Planning;
 using Extras.Core.Settings;
 using Extras.Core.TheDiscDb;
@@ -34,7 +35,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             return 1;
         }
 
-        var makeMkv = new MakeMkvClient(new MakeMkvProcessRunner(makeMkvPath));
+        var makeMkv = new MakeMkvClient(new MakeMkvProcessRunner(makeMkvPath)) { ProfileFolder = AppPaths.CacheDirectory };
         var drive = await FindDiscAsync(makeMkv, cancellationToken);
         if (drive is null)
             return 0;
@@ -89,9 +90,8 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         }
 
         var plan = RipPlan.Create(match, Path.Combine(library, FileNamer.MovieFolderName(film!)));
-        var alreadySaved = plan.UntickAlreadySaved();
-        if (alreadySaved.Count > 0)
-            Ui.Info($"{alreadySaved.Count} extra(s) are already in the film's folder, so they're unticked.");
+        plan.Languages = settings.TrackLanguages;
+        ReportAlreadySaved(plan, plan.UntickAlreadySaved());
 
         while (true)
         {
@@ -112,13 +112,13 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
     private static readonly DvdRelease BackToSearch = new("Back to the film search", [], []);
 
     /// <summary>
-    /// Shows the library folder in use, with Enter to continue or L to switch (e.g. from Movies to
-    /// TV Shows). Asks for one on the first run. Checks it's reachable each run, since a NAS share
-    /// may not be connected.
+    /// Shows the library folder in use and the languages kept, with Enter to continue, F to switch
+    /// folder (e.g. from Movies to TV Shows) or L to choose languages. Asks for a folder on the
+    /// first run. Checks it's reachable each run, since a NAS share may not be connected.
     /// </summary>
     public string? ChooseLibrary(AppSettings settings)
     {
-        Ui.Step("Library folder");
+        Ui.Step("Library folder and languages");
 
         while (true)
         {
@@ -148,12 +148,20 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             }
 
             AnsiConsole.MarkupLine($"[green]✓[/] Saving under [bold]{Markup.Escape(current)}[/]");
-            AnsiConsole.MarkupLine("  Press [bold]Enter[/] to continue, or [bold]L[/] to use a different library folder.");
-            if (!Ui.WaitForEnterOr(ConsoleKey.L))
-                return current;
-
-            if (SwitchLibrary(settings) is { } chosen)
-                return chosen;
+            AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(PreferredLanguagesText(settings))}");
+            AnsiConsole.MarkupLine("  Press [bold]Enter[/] to continue, [bold]F[/] to use a different library folder, or [bold]L[/] to choose languages.");
+            switch (Ui.WaitForEnterOrAny(ConsoleKey.F, ConsoleKey.L))
+            {
+                case null:
+                    return current;
+                case ConsoleKey.L:
+                    ChoosePreferredLanguages(settings);
+                    break;
+                default:
+                    if (SwitchLibrary(settings) is { } chosen)
+                        return chosen;
+                    break;
+            }
         }
     }
 

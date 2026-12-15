@@ -1,0 +1,80 @@
+name: Check the published release
+
+# Once a release is published, installs it the way the README says, on fresh Mac, Linux and
+# Windows machines: the one-line command, downloading from GitHub itself. Then checks that
+# `discern` starts from a new terminal and reports the release's version. Run it by hand from
+# the Actions tab to check the latest release again.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install from GitHub (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      REPOSITORY: ${{ github.repository }}
+      # A pre-release isn't "latest", so it's installed from its own tag.
+      DOWNLOADS: >-
+        ${{ github.event_name == 'release' && github.event.release.prerelease
+            && format('https://github.com/{0}/releases/download/{1}', github.repository, github.event.release.tag_name)
+            || format('https://github.com/{0}/releases/latest/download', github.repository) }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Find the expected version
+        shell: bash
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          if [ -z "$tag" ]; then
+            tag=$(gh release view --repo "$REPOSITORY" --json tagName --jq .tagName)
+          fi
+          echo "EXPECTED=${tag#v}" >> "$GITHUB_ENV"
+          echo "Expecting Discern ${tag#v} from $DOWNLOADS"
+
+      - name: Install with the README's line (Mac, Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: curl -fsSL "$DOWNLOADS/install.sh" | sh
+
+      - name: Start it from a new terminal (Mac, Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          # As a new terminal window starts the user's shell: a login shell in Mac Terminal, a plain one on Linux.
+          shell="${SHELL:-/bin/bash}"
+          if [ "$RUNNER_OS" = macOS ]; then flags=-lic; else flags=-ic; fi
+          version=$("$shell" "$flags" 'discern --version' 2>/dev/null | tail -n 1)
+          echo "discern --version: $version"
+          test "$version" = "$EXPECTED"
+
+      - name: Install with the README's line (Windows PowerShell)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: irm "$env:DOWNLOADS/install.ps1" | iex
+
+      - name: Start it from a new PowerShell window (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          # A new window reads PATH from the registry, where the installer added Discern's folder.
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          $version = (discern --version | Select-Object -Last 1)
+          Write-Host "discern --version: $version"
+          if ($version -ne $env:EXPECTED) { throw "Expected $env:EXPECTED" }
+
+      - name: Install again to update, with PowerShell 7 (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $output = pwsh -NoProfile -Command "irm '$env:DOWNLOADS/install.ps1' | iex" | Out-String
+          Write-Host $output
+          if ($output -notmatch 'is installed in') { throw 'The second install did not finish.' }

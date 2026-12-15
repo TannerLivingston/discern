@@ -4,6 +4,7 @@ using Extras.Core.Output;
 using Extras.Core.Planning;
 using Extras.Core.Ripping;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace Extras.Cli;
 
@@ -13,7 +14,9 @@ internal sealed partial class MainFlow
     private async Task<int> RipAsync(MakeMkvClient makeMkv, OpticalDrive drive, RipPlan plan, CancellationToken cancellationToken)
     {
         Ui.Step("Ripping");
-        Ui.Info("Press Ctrl+C to stop. The title being ripped is abandoned; finished files are kept.");
+        using var awake = KeepAwake.Start();
+        Ui.Info("Press Ctrl+C to stop. The title being ripped is abandoned; finished files are kept."
+                + (awake.Active ? " The computer won't go to sleep until it's done." : ""));
 
         var paths = plan.Paths();
         var ticked = plan.Ticked.OrderBy(t => t.Title.Index).ToList();
@@ -36,7 +39,7 @@ internal sealed partial class MainFlow
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var whileRipping = Shutdown.WhileRipping(writer, stop.Cancel);
 
-        var session = new RipSession(makeMkv, drive.Index);
+        var session = new RipSession(makeMkv, drive.Index) { Languages = plan.Languages };
         try
         {
             await AnsiConsole.Progress()
@@ -46,7 +49,7 @@ internal sealed partial class MainFlow
                     new TaskDescriptionColumn { Alignment = Justify.Left },
                     new ProgressBarColumn { Width = 24 },
                     new PercentageColumn(),
-                    new RemainingTimeColumn(),
+                    new TimeLeftColumn(),
                     new SpinnerColumn())
                 .StartAsync(async context =>
                 {
@@ -62,8 +65,14 @@ internal sealed partial class MainFlow
                             break;
                         }
 
+                        task.State.Update<bool>(TimeLeftColumn.Copying, _ => false);
                         task.StartTask();
-                        var progress = new Ui.Callback<RipProgress>(p => task.Value = p.Fraction * 100);
+                        var progress = new Ui.Callback<RipProgress>(p =>
+                        {
+                            task.State.Update<bool>(TimeLeftColumn.Copying, _ => p.Copying);
+                            task.State.Update<bool>(TimeLeftColumn.Waiting, _ => p.Stage == MakeMkvClient.WaitingForDriveStage);
+                            task.Value = p.Fraction * 100;
+                        });
                         RipOutcome outcome;
                         try
                         {
@@ -158,6 +167,26 @@ internal sealed partial class MainFlow
     }
 
     /// <summary>Length and file name, kept short so the progress bars have room.</summary>
+    /// <summary>
+    /// The time left once MakeMKV is copying the title. Before that, while it finds the drive and
+    /// reads the disc's structure again (about a minute for a 4K disc, before every title), the
+    /// bar stays at 0% and this says "preparing". If the drive drops out of sight (a Mac quirk),
+    /// it says "waiting for drive" until it's back.
+    /// </summary>
+    private sealed class TimeLeftColumn : ProgressColumn
+    {
+        public const string Copying = "copying";
+        public const string Waiting = "waiting";
+        private readonly RemainingTimeColumn _timeLeft = new();
+
+        public override IRenderable Render(RenderOptions options, ProgressTask task, TimeSpan deltaTime)
+        {
+            if (!task.IsStarted || task.IsFinished || task.State.Get<bool>(Copying))
+                return _timeLeft.Render(options, task, deltaTime);
+            return task.State.Get<bool>(Waiting) ? new Markup("[yellow]waiting for drive[/]") : new Markup("[grey]preparing[/]");
+        }
+    }
+
     private static string Label(RipPlan plan, IReadOnlyDictionary<PlannedTitle, string> paths, PlannedTitle title, string? savedPath = null)
     {
         const int maxName = 40;

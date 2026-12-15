@@ -22,6 +22,8 @@ public partial class FileWriteRulesTests
         ["src/Extras.Core/TheDiscDb/TheDiscDbClient.cs"] = ["File.WriteAllTextAsync"],
         // makemkvcon's output, saved as .txt logs in the app's own cache folder; old logs are pruned there.
         ["src/Extras.Core/Diagnostics/RunLog.cs"] = ["File.WriteAllLines", "File.Delete"],
+        // The MakeMKV profile carrying the chosen languages' selection rule, in the app's own cache folder.
+        ["src/Extras.Core/MakeMkv/MakeMkvClient.cs"] = ["File.WriteAllTextAsync"],
         // TagLib.File.Create opens an .mkv to read its length. TagLib only writes on Save(), which is never called.
         ["src/Extras.Core/Output/MkvDuration.cs"] = ["File.Create"],
     };

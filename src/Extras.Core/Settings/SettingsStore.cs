@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Extras.Core.MakeMkv;
 
 namespace Extras.Core.Settings;
 
@@ -19,6 +20,15 @@ public sealed class AppSettings
     /// between e.g. Movies and TV Shows with one pick.
     /// </summary>
     public List<string> RecentLibraryFolders { get; set; } = [];
+
+    /// <summary>
+    /// Languages whose audio and subtitles are kept, by ISO 639-2 code ("eng"). Tracks in other
+    /// languages are left out. Null or empty keeps every language.
+    /// </summary>
+    public List<string>? PreferredLanguages { get; set; }
+
+    [JsonIgnore]
+    public TrackLanguages TrackLanguages => TrackLanguages.Preferred(PreferredLanguages);
 
     /// <summary>The remembered library folders other than the current one, most recent first.</summary>
     [JsonIgnore]

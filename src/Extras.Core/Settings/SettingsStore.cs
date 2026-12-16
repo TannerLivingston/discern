@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Extras.Core.MakeMkv;
+using Extras.Core.Matching;
 
 namespace Extras.Core.Settings;
 
@@ -32,6 +33,46 @@ public sealed class AppSettings
     /// Set it to false in settings.json to turn the check off; <c>discern --update</c> still works.
     /// </summary>
     public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>The longest <see cref="MinLengthSeconds"/> allowed: ten minutes.</summary>
+    public const int MaxMinLengthSeconds = 600;
+
+    /// <summary>
+    /// Titles shorter than this many seconds are left out of the scan (MakeMKV's <c>--minlength</c>),
+    /// and every rip uses the same value, so titles keep their numbers. From 0 to 600; values
+    /// outside that are clamped. Default 10: short enough to keep start-up trailers, long enough to
+    /// drop most menu and logo clips.
+    /// </summary>
+    public int MinLengthSeconds
+    {
+        get => _minLengthSeconds;
+        set => _minLengthSeconds = Math.Clamp(value, 0, MaxMinLengthSeconds);
+    }
+
+    private int _minLengthSeconds = MakeMkvClient.DefaultMinLengthSeconds;
+
+    /// <summary>The narrowest and widest <see cref="MatchToleranceSeconds"/> allowed.</summary>
+    public const double MinMatchToleranceSeconds = 1, MaxMatchToleranceSeconds = 10;
+
+    /// <summary>
+    /// How many seconds a title's length may differ from a listed running time and still match it.
+    /// From 1 to 10; values outside that are clamped. Default 2, since dvdcompare lists whole seconds
+    /// and MakeMKV rounds. Wider finds extras whose listed times are a little off, but makes wrong
+    /// matches more likely.
+    /// </summary>
+    public double MatchToleranceSeconds
+    {
+        get => _matchToleranceSeconds;
+        set => _matchToleranceSeconds = double.IsNaN(value)
+            ? TitleMatcher.DefaultTolerance.TotalSeconds
+            : Math.Clamp(value, MinMatchToleranceSeconds, MaxMatchToleranceSeconds);
+    }
+
+    private double _matchToleranceSeconds = TitleMatcher.DefaultTolerance.TotalSeconds;
+
+    /// <summary><see cref="MatchToleranceSeconds"/> as a length.</summary>
+    [JsonIgnore]
+    public TimeSpan MatchTolerance => TimeSpan.FromSeconds(MatchToleranceSeconds);
 
     /// <summary>
     /// Whether Discern suggests, after ripping a disc TheDiscDB doesn't know, adding it there.

@@ -97,7 +97,7 @@ internal sealed partial class MainFlow
     /// right edition is usually at the top. Returns <see cref="BackToSearch"/> if the user wants
     /// a different film, and null if they quit.
     /// </summary>
-    private async Task<DvdRelease?> PickReleaseAsync(ChosenFilm film, DiscInfo disc, CancellationToken cancellationToken)
+    private async Task<DvdRelease?> PickReleaseAsync(ChosenFilm film, DiscInfo disc, TimeSpan tolerance, CancellationToken cancellationToken)
     {
         Ui.Step("Pick your edition");
 
@@ -124,7 +124,7 @@ internal sealed partial class MainFlow
         }
 
         var scored = releases
-            .Select((release, order) => (Release: release, Match: TitleMatcher.Match(disc, release), Order: order))
+            .Select((release, order) => (Release: release, Match: TitleMatcher.Match(disc, release, tolerance), Order: order))
             .OrderByDescending(r => r.Match.ExtrasFound)
             .ThenBy(r => r.Order)
             .ToList();

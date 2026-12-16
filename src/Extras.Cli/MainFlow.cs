@@ -39,7 +39,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             return 1;
         }
 
-        var makeMkv = new MakeMkvClient(new MakeMkvProcessRunner(makeMkvPath)) { ProfileFolder = AppPaths.CacheDirectory };
+        var makeMkv = new MakeMkvClient(new MakeMkvProcessRunner(makeMkvPath), settings.MinLengthSeconds) { ProfileFolder = AppPaths.CacheDirectory };
         var drive = await FindDiscAsync(makeMkv, cancellationToken);
         if (drive is null)
             return 0;
@@ -58,7 +58,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             if (disc is null)
                 return 1;
 
-            match = TheDiscDbMatcher.Match(disc, known, TimeSpan.FromSeconds(makeMkv.MinLengthSeconds));
+            match = TheDiscDbMatcher.Match(disc, known, TimeSpan.FromSeconds(makeMkv.MinLengthSeconds), settings.MatchTolerance);
             if (match is null)
                 Ui.Warning("TheDiscDB's entry doesn't line up with what MakeMKV found on this disc, so you'll find the film on dvdcompare.net instead.");
             else
@@ -83,14 +83,14 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
                 if (disc is null)
                     return 1;
 
-                release = chosen.Href is null ? NoListing : await PickReleaseAsync(chosen, disc, cancellationToken);
+                release = chosen.Href is null ? NoListing : await PickReleaseAsync(chosen, disc, settings.MatchTolerance, cancellationToken);
                 if (release is null)
                     return 0;
                 if (!ReferenceEquals(release, BackToSearch))
                     break;
             }
 
-            match = TitleMatcher.Match(disc, release);
+            match = TitleMatcher.Match(disc, release, settings.MatchTolerance);
             film = chosen.Film;
         }
 

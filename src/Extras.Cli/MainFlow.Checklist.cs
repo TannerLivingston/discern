@@ -72,6 +72,8 @@ internal sealed partial class MainFlow
         AnsiConsole.MarkupLine($"Saving to [bold]{Markup.Escape(plan.MovieFolder)}[/]");
 
         var match = plan.MatchResult;
+        if (match.PalAdjusted)
+            Ui.Info("This is a PAL disc, which plays about 4% faster, so dvdcompare's running times were shortened to match.");
         if (match.Source == NameSource.TheDiscDb)
         {
             var found = match.ExtrasFound == match.Listed.Count ? $"all {match.Listed.Count}" : $"{match.ExtrasFound} of the {match.Listed.Count}";

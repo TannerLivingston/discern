@@ -6,6 +6,7 @@ using Extras.Core.DvdCompare;
 using Extras.Core.Paths;
 using Extras.Core.Settings;
 using Extras.Core.TheDiscDb;
+using Extras.Core.Updates;
 using Spectre.Console;
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -25,6 +26,13 @@ switch (command)
         return 0;
 }
 
+var settingsStore = new SettingsStore(AppPaths.ConfigDirectory);
+using var updateHttp = UpdateChecker.CreateHttpClient(version);
+var updates = new Updates(Installation.Current(), new UpdateChecker(updateHttp, AppPaths.CacheDirectory, version), updateHttp, version);
+
+if (command == "--update")
+    return await updates.UpdateCommandAsync();
+
 if (!AnsiConsole.Profile.Capabilities.Interactive)
 {
     Console.Error.WriteLine("discern asks questions as it goes, so run it in a terminal window.");
@@ -32,12 +40,13 @@ if (!AnsiConsole.Profile.Capabilities.Interactive)
 }
 
 Shutdown.Install();
+if (command is null)
+    updates.StartCheck(settingsStore.Load().CheckForUpdates);
 
-var settingsStore = new SettingsStore(AppPaths.ConfigDirectory);
 using var theDiscDb = new TheDiscDbClient(AppPaths.CacheDirectory);
 using var dvdCompare = new DvdCompareClient(AppPaths.CacheDirectory);
 var runLog = new RunLog(Path.Combine(AppPaths.CacheDirectory, "makemkv-logs"));
-var flow = new MainFlow(settingsStore, theDiscDb, dvdCompare, runLog);
+var flow = new MainFlow(settingsStore, theDiscDb, dvdCompare, runLog, updates);
 
 Banner.Show(version);
 
@@ -73,9 +82,11 @@ void PrintHelp()
         expects.
 
         Usage:
-          discern                    Start (asks everything step by step; press L at the
-                                     start to switch library folder, e.g. Movies or TV Shows)
+          discern                    Start (asks everything step by step; at the start,
+                                     F switches library folder, e.g. Movies or TV Shows,
+                                     and L chooses the languages to keep)
           discern --library          Switch library folder without starting
+          discern --update           Update Discern to the latest release
           discern --pick-folder      Try the folder window without changing anything
           discern --help             Show this help
 

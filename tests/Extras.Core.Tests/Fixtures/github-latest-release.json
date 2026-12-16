@@ -1,0 +1,54 @@
+{
+  "url": "https://api.github.com/repos/TannerLivingston/discern/releases/484031818",
+  "html_url": "https://github.com/TannerLivingston/discern/releases/tag/v0.1.0",
+  "id": 484031818,
+  "tag_name": "v0.1.0",
+  "name": "Discern 0.1.0",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-15T23:30:19Z",
+  "assets": [
+    {
+      "name": "discern-linux-x64.tar.gz",
+      "content_type": "application/x-gtar",
+      "size": 32975605,
+      "browser_download_url": "https://github.com/TannerLivingston/discern/releases/download/v0.1.0/discern-linux-x64.tar.gz"
+    },
+    {
+      "name": "discern-macos-apple-silicon.tar.gz",
+      "content_type": "application/x-gtar",
+      "size": 30656046,
+      "browser_download_url": "https://github.com/TannerLivingston/discern/releases/download/v0.1.0/discern-macos-apple-silicon.tar.gz"
+    },
+    {
+      "name": "discern-macos-intel.tar.gz",
+      "content_type": "application/x-gtar",
+      "size": 32853923,
+      "browser_download_url": "https://github.com/TannerLivingston/discern/releases/download/v0.1.0/discern-macos-intel.tar.gz"
+    },
+    {
+      "name": "discern-windows-x64.zip",
+      "content_type": "application/zip",
+      "size": 33178735,
+      "browser_download_url": "https://github.com/TannerLivingston/discern/releases/download/v0.1.0/discern-windows-x64.zip"
+    },
+    {
+      "name": "install.ps1",
+      "content_type": "application/x-powershell",
+      "size": 7344,
+      "browser_download_url": "https://github.com/TannerLivingston/discern/releases/download/v0.1.0/install.ps1"
+    },
+    {
+      "name": "install.sh",
+      "content_type": "application/x-shellscript",
+      "size": 5282,
+      "browser_download_url": "https://github.com/TannerLivingston/discern/releases/download/v0.1.0/install.sh"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "content_type": "text/plain; charset=utf-8",
+      "size": 530,
+      "browser_download_url": "https://github.com/TannerLivingston/discern/releases/download/v0.1.0/SHA256SUMS.txt"
+    }
+  ]
+}

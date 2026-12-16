@@ -27,6 +27,12 @@ public sealed class AppSettings
     /// </summary>
     public List<string>? PreferredLanguages { get; set; }
 
+    /// <summary>
+    /// Whether Discern asks GitHub once a day if there's a newer release, to say so at the start.
+    /// Set it to false in settings.json to turn the check off; <c>discern --update</c> still works.
+    /// </summary>
+    public bool CheckForUpdates { get; set; } = true;
+
     [JsonIgnore]
     public TrackLanguages TrackLanguages => TrackLanguages.Preferred(PreferredLanguages);
 

@@ -56,7 +56,9 @@ irm https://github.com/TannerLivingston/discern/releases/latest/download/install
 The installer downloads the build for your computer from the
 [latest release](https://github.com/TannerLivingston/discern/releases/latest), checks it against
 the release's checksums, and adds it to your PATH, so from then on you start Discern by typing
-`discern`. It needs no administrator password. Run the same line again to update. Each release
+`discern`. It needs no administrator password. When a newer version is out, Discern says so at
+the start: press **U** to update it there, or run `discern --update`. Running the same line again
+updates it too. Each release
 is installed with these lines on fresh Mac, Linux and Windows machines once it's published
 ([`check-release.yml`](.github/workflows/check-release.yml)).
 
@@ -93,6 +95,15 @@ Settings are stored in `~/Library/Application Support/Discern/settings.json` on 
 `MakeMkvPath` there if MakeMKV isn't in its usual place. dvdcompare pages are cached for a week,
 because the site refuses rapid repeat requests. MakeMKV's output for each scan and rip is kept in
 the cache folder's `makemkv-logs` (on macOS, `~/Library/Caches/Discern/makemkv-logs`).
+
+To know when a newer version is out, Discern asks GitHub for its latest release at most once a
+day, when it starts. The request names only Discern and its version, it gives up after 3 seconds,
+and it's skipped when you're offline or running from source. Set `"CheckForUpdates": false` in
+settings.json to turn it off; `discern --update` still works. An update downloads the build for
+your computer from the release, checks it against the release's `SHA256SUMS.txt`, makes sure it
+starts, then replaces the program. On Windows the running `discern.exe` is renamed to
+`discern.old.exe` to make way, and deleted the next time Discern starts. A copy installed by
+Homebrew or winget is left to them: Discern shows their update command instead.
 
 ## Make a release
 

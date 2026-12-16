@@ -48,3 +48,77 @@ jobs:
             $errors | ForEach-Object { Write-Host "::error file=install/install.ps1,line=$($_.Extent.StartLineNumber)::$($_.Message)" }
             exit 1
           }
+
+  # Builds this code twice, as 0.1.1 and 0.2.0, serves 0.2.0 from this machine as if it were a
+  # GitHub release, and has the 0.1.1 build update itself with `discern --update`. On Windows this
+  # is the real test of renaming the running discern.exe out of the way.
+  self-update:
+    name: Self-update (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Update a 0.1.1 build to 0.2.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Windows) rid=win-x64; archive=discern-windows-x64.zip; exe=discern.exe; py=python ;;
+            macOS) rid=osx-arm64; archive=discern-macos-apple-silicon.tar.gz; exe=discern; py=python3 ;;
+            Linux) rid=linux-x64; archive=discern-linux-x64.tar.gz; exe=discern; py=python3 ;;
+          esac
+          for version in 0.1.1 0.2.0; do
+            dotnet publish src/Extras.Cli --configuration Release --runtime "$rid" -p:Version="$version" --output "builds/$version"
+          done
+
+          # Package 0.2.0 as the release workflow does, with its checksums and GitHub's latest-release answer.
+          mkdir -p serve installed
+          "$py" - "$archive" "builds/0.2.0/$exe" <<'PY'
+          import hashlib, json, sys, tarfile, zipfile
+          archive, program = sys.argv[1], sys.argv[2]
+          name = program.rsplit("/", 1)[-1]
+          if archive.endswith(".zip"):
+              with zipfile.ZipFile(f"serve/{archive}", "w", zipfile.ZIP_DEFLATED) as z:
+                  z.write(program, name)
+          else:
+              with tarfile.open(f"serve/{archive}", "w:gz") as t:
+                  t.add(program, name)
+          digest = hashlib.sha256(open(f"serve/{archive}", "rb").read()).hexdigest()
+          open("serve/SHA256SUMS.txt", "w").write(f"{digest}  {archive}\n")
+          base = "http://127.0.0.1:8765"
+          json.dump({"tag_name": "v0.2.0", "html_url": f"{base}/release", "assets": [
+              {"name": archive, "browser_download_url": f"{base}/{archive}"},
+              {"name": "SHA256SUMS.txt", "browser_download_url": f"{base}/SHA256SUMS.txt"}]},
+              open("serve/latest.json", "w"))
+          PY
+          "$py" -m http.server 8765 --bind 127.0.0.1 --directory serve > server.log 2>&1 &
+          for _ in $(seq 30); do curl -fsS -o /dev/null http://127.0.0.1:8765/latest.json 2>/dev/null && break; sleep 1; done
+
+          cp "builds/0.1.1/$exe" "installed/$exe"
+          export DISCERN_UPDATE_URL=http://127.0.0.1:8765/latest.json
+          output="$("installed/$exe" --update 2>&1)"
+          echo "$output"
+          [[ "$output" == *"Discern 0.2.0 is installed"* ]] || { echo "::error::The update didn't install."; exit 1; }
+
+          reported="$("installed/$exe" --version | tr -d '\r')"
+          [[ "$reported" == 0.2.0 ]] || { echo "::error::After updating it reports '$reported', not 0.2.0."; exit 1; }
+
+          echo "Folder after updating: $(ls installed)"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            [[ -f installed/discern.old.exe ]] || { echo "::error::The running copy wasn't renamed to discern.old.exe."; exit 1; }
+          fi
+
+          # Starting the new version tidies up, and finds nothing newer.
+          output="$("installed/$exe" --update 2>&1)"
+          echo "$output"
+          [[ "$output" == *"0.2.0 is the latest version"* ]] || { echo "::error::The second check didn't find 0.2.0 up to date."; exit 1; }
+          left="$(ls installed)"
+          [[ "$left" == "$exe" ]] || { echo "::error::Files left after updating: $left"; exit 1; }

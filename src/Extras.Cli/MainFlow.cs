@@ -17,15 +17,18 @@ namespace Extras.Cli;
 /// if it knows this disc, otherwise from the film's edition on dvdcompare), the checklist of
 /// titles, then ripping. The disc is read in the background meanwhile.
 /// </summary>
-internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbClient theDiscDb, DvdCompareClient dvdCompare, RunLog runLog)
+internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbClient theDiscDb, DvdCompareClient dvdCompare, RunLog runLog, Updates updates)
 {
+    /// <summary>Set when Discern updated itself from the start screen, so it ends there.</summary>
+    private bool _updated;
+
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
         var settings = settingsStore.Load();
 
         var library = ChooseLibrary(settings);
         if (library is null)
-            return 1;
+            return _updated ? 0 : 1;
 
         var makeMkvPath = MakeMkvLocator.Find(settings.MakeMkvPath);
         if (makeMkvPath is null)
@@ -113,11 +116,13 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
 
     /// <summary>
     /// Shows the library folder in use and the languages kept, with Enter to continue, F to switch
-    /// folder (e.g. from Movies to TV Shows) or L to choose languages. Asks for a folder on the
-    /// first run. Checks it's reachable each run, since a NAS share may not be connected.
+    /// folder (e.g. from Movies to TV Shows) or L to choose languages, and U to update Discern when
+    /// a newer release is out. Asks for a folder on the first run. Checks it's reachable each run,
+    /// since a NAS share may not be connected.
     /// </summary>
     public string? ChooseLibrary(AppSettings settings)
     {
+        updates.ShowNotice();
         Ui.Step("Library folder and languages");
 
         while (true)
@@ -149,13 +154,23 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
 
             AnsiConsole.MarkupLine($"[green]✓[/] Saving under [bold]{Markup.Escape(current)}[/]");
             AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(PreferredLanguagesText(settings))}");
-            AnsiConsole.MarkupLine("  Press [bold]Enter[/] to continue, [bold]F[/] to use a different library folder, or [bold]L[/] to choose languages.");
-            switch (Ui.WaitForEnterOrAny(ConsoleKey.F, ConsoleKey.L))
+            AnsiConsole.MarkupLine("  Press [bold]Enter[/] to continue, [bold]F[/] to change library folder, or [bold]L[/] to choose languages.");
+            if (updates.CanInstall)
+                AnsiConsole.MarkupLine($"  Or press [bold]U[/] to update to Discern {Markup.Escape(updates.Available!.Version)}.");
+
+            switch (Ui.WaitForEnterOrAny(updates.CanInstall ? [ConsoleKey.F, ConsoleKey.L, ConsoleKey.U] : [ConsoleKey.F, ConsoleKey.L]))
             {
                 case null:
                     return current;
                 case ConsoleKey.L:
                     ChoosePreferredLanguages(settings);
+                    break;
+                case ConsoleKey.U:
+                    if (updates.InstallAsync(updates.Available!).GetAwaiter().GetResult())
+                    {
+                        _updated = true;
+                        return null;
+                    }
                     break;
                 default:
                     if (SwitchLibrary(settings) is { } chosen)

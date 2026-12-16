@@ -24,6 +24,11 @@ public partial class FileWriteRulesTests
         ["src/Extras.Core/Diagnostics/RunLog.cs"] = ["File.WriteAllLines", "File.Delete"],
         // The MakeMKV profile carrying the chosen languages' selection rule, in the app's own cache folder.
         ["src/Extras.Core/MakeMkv/MakeMkvClient.cs"] = ["File.WriteAllTextAsync"],
+        // When Discern last asked GitHub for its latest release, in the app's own cache folder.
+        ["src/Extras.Core/Updates/UpdateChecker.cs"] = ["File.WriteAllText"],
+        // Updating Discern: the download and the new copy go in Discern's own program folder, then the
+        // new copy replaces the program itself. Only files named discern.* in that folder are touched.
+        ["src/Extras.Core/Updates/Updater.cs"] = ["new FileStream", "FileMode.Create", "File.Move", "File.Delete"],
         // TagLib.File.Create opens an .mkv to read its length. TagLib only writes on Save(), which is never called.
         ["src/Extras.Core/Output/MkvDuration.cs"] = ["File.Create"],
     };

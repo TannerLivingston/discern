@@ -87,7 +87,8 @@ deleted scene, trailer) and its name. Discern has all of that once the checklist
 ## Install with Homebrew and winget
 
 Releases are on GitHub for now, with install scripts: one line pasted into Terminal or PowerShell
-installs Discern so typing `discern` starts it, and the same line updates it. Package managers
+installs Discern so typing `discern` starts it, and Discern updates itself (U at the start, or
+`discern --update`). Package managers
 would add updates alongside everything else (`brew upgrade`, `winget upgrade`), and the trust of
 a catalogue people already use.
 

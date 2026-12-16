@@ -272,7 +272,7 @@ jobs:
 
           ### What the installer does
 
-          It downloads the build for your computer, checks it against `SHA256SUMS.txt`, and puts it in your own user folder, so no administrator password is needed: `~/.local/bin` on Mac and Linux, `%LOCALAPPDATA%\Programs\Discern` on Windows. It adds that folder to your PATH so typing `discern` works. Run the same line again to update. To remove Discern, delete it from that folder.
+          It downloads the build for your computer, checks it against `SHA256SUMS.txt`, and puts it in your own user folder, so no administrator password is needed: `~/.local/bin` on Mac and Linux, `%LOCALAPPDATA%\Programs\Discern` on Windows. It adds that folder to your PATH so typing `discern` works. When a newer version is out, Discern says so at the start: press U to update, or run `discern --update`. To remove Discern, delete it from that folder.
 
           ### Or download it yourself
 

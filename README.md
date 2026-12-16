@@ -15,8 +15,9 @@ later, such as laying files out for Plex instead of Jellyfin.
 
 ## Status
 
-Early: the disc lookup and checklist have been run against a real disc (E.T.'s 2022 4K disc),
-but nothing has been ripped from one yet. The app can:
+Early, but it has ripped real discs: E.T.'s 2022 4K disc on a Mac and The Shining's 4K disc on
+Windows, the film and its extras, named by TheDiscDB and saved straight to a NAS. DVDs haven't
+been tried yet. The app can:
 
 - remember your library folders (e.g. Movies and TV Shows), picked with Finder or File Explorer; press F when the app starts to switch
 - keep only the audio and subtitle languages you want (press L when the app starts, e.g. English and French) to save space, with a per-disc change in the checklist

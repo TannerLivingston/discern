@@ -29,7 +29,7 @@ The rough edges are small and have known workarounds (see [Gotchas](#makemkvcon-
 | Output format stability | MakeMKV's docs say the attribute IDs in robot output "will not change in future versions" |
 | Attribute IDs | Confirmed from MakeMKV's open-source `apdefs.h` (table below) |
 
-Not yet verified, because it needs a disc in the drive: scan time, the exact title list for a real DVD, and the rip-and-rename loop end to end. That's [Phase 0](#phase-0-spike-with-real-discs).
+Since verified with real discs (2026-12-15): the rip-and-rename loop end to end, with E.T.'s 2022 4K disc on this Mac and The Shining's 4K disc on Windows, each film and its extras named by TheDiscDB and saved straight to the NAS. Still not verified: the title list and scan time of a real DVD (see [Phase 0](#phase-0-spike-with-real-discs)).
 
 ---
 
@@ -92,7 +92,7 @@ The app calls your own MakeMKV install and doesn't bundle or redistribute it. Ma
 
 ## The new workflow (what you'd see)
 
-This is what the app now does (built 2026-12-14; not yet run against a real disc).
+This is what the app now does (built 2026-12-14; used to rip real 4K discs on macOS and Windows on 2026-12-15).
 
 1. **Library folder and languages.** Shown at the start; Enter to continue, F to switch folder, L to choose the languages whose audio and subtitles are kept (none ticked keeps every language).
 2. **Insert the disc.** The app finds the drive with a disc in it and shows the volume label. With no disc, a live line shows what the drive reports ("no disc", "tray open", "loading the disc (0:24)"), checked every 3 seconds, and the app carries on by itself once the disc has loaded.
@@ -299,18 +299,18 @@ Goal: retire the remaining unknowns before writing real code. You insert discs a
 
 - [ ] Insert 3–5 varied DVDs (ideally one with a "play all" option, one with deleted scenes grouped into a single title, and one PAL disc if you have any).
 - [ ] For each disc, save the output of `info` with `--minlength=0` as a fixture, and time the scan.
-- [ ] Rip one short extra with `mkv`. Confirm the index matches, the filename equals `TINFO` attribute 27, and the duration is right.
+- [x] Rip titles with `mkv`, confirming the index matches and the duration is right: done with whole 4K discs (E.T. on macOS, The Shining on Windows, 2026-12-15), each file checked against the scanned length before it was named.
 - [ ] Note the completion message codes (expected to be around `5036`/`5037`; confirm them) and how progress lines arrive through a pipe.
 - [ ] Measure the time differences between dvdcompare and `makemkvcon` for these discs, to set the tolerance.
 - [ ] Save each matching dvdcompare page as a fixture.
-- [ ] Rip one title straight to the NAS (on Windows, try both a mapped drive letter and a `\\nas\share` path). The rename out of `.ripping/` is already confirmed to be a rename on the NAS from macOS (see Phase 1); check it with a real rip, and on Windows.
+- [x] Rip straight to the NAS: done from macOS (E.T.) and Windows (The Shining) on 2026-12-15. On Windows, whichever of a mapped drive letter or a `\\nas\share` path wasn't used is still untried. The move out of `.ripping/` is confirmed to be a rename on the NAS from macOS (see Phase 1); on Windows the files were placed, but whether it was a rename or a copy wasn't measured.
 - [ ] Open the Finder folder picker from Terminal with `osascript` and check that it appears in front.
 
 **Done when:** we have real fixtures, numbers for scan time and tolerance, and no surprises in the index → file mapping.
 
 ### Phase 1: core + CLI, minimum viable version
 
-- [x] `RobotLineParser` and `MakeMkvClient` (drives, scan, rip, progress, MakeMKV's messages explained), tested with a recording of this Mac's drive list and synthetic scans. Real disc scans still to record (Phase 0).
+- [x] `RobotLineParser` and `MakeMkvClient` (drives, scan, rip, progress, MakeMKV's messages explained), tested with a recording of this Mac's drive list and synthetic scans. Real 4K scans work (E.T., The Shining); DVD scans are still to record (Phase 0).
 - [x] Port the dvdcompare client and parser (with the cleanups above), with tests on made-up pages shaped like dvdcompare's HTML. Checked against the live site on 2026-12-14.
 - [x] `TitleMatcher`: one-to-one assignment within 2 seconds, the best-matching disc heading, play-alls (nested extras and segment maps), the film and its timed cuts, same-length duplicates of the film. Editions are ranked by how many of their extras are found.
 - [x] Jellyfin layout: film and cut naming, extras folders, keyword suggestions (`JellyfinLayout`, `MovieLayout`), shown as a preview tree before ripping. dvdcompare's "*" lines are read as the film and its cuts, not as extras.
@@ -319,23 +319,23 @@ Goal: retire the remaining unknowns before writing real code. You insert discs a
 - [x] Keep the computer awake while ripping (2026-12-15): `caffeinate -w` on macOS, `SetThreadExecutionState` on Windows, `systemd-inhibit` on Linux. Tested on the Mac; the Windows call runs in the tests on GitHub's Windows runner.
 - [x] Audio and subtitle languages (2026-12-15): preferred languages chosen at startup and remembered, changeable per disc. Passed to makemkvcon as a profile (`--profile=`) whose selection rule keeps those languages, MakeMKV's defaults otherwise; a title whose audio is all in other languages keeps its audio. Checked on the E.T. 4K disc: English and French kept, Spanish left out, and "fre" matches the disc's "fra".
 - [x] `LibraryWriter`: per-run staging, no-replace moves, confirmed film replace that restores on failure, cleanup limited to its own files, and a source test that keeps it the only way into the library. Tested on the Mac's own drive and on the TrueNAS SMB share (2026-12-14): all 23 writer tests passed there, the share treats names differing only in capitals as the same, and moving a file out of `.ripping/` kept the same file (same inode and creation time, about 0.1 s), so it's a rename on the NAS, not a copy. To repeat it on another share, set `EXTRAS_TEST_FOLDER` to an empty folder there and run the `LibraryWriterTests`.
-- [x] `RipSession`: rip into `LibraryWriter`'s title folders, check the length with TagLib (a mismatch is saved as `other/Unidentified title N`), place, Ctrl+C to stop. Run end to end with a stand-in makemkvcon that writes real MKVs; not yet with a real disc.
+- [x] `RipSession`: rip into `LibraryWriter`'s title folders, check the length with TagLib (a mismatch is saved as `other/Unidentified title N`), place, Ctrl+C to stop. Run end to end with a stand-in makemkvcon that writes real MKVs, and with real discs (2026-12-15): E.T.'s 4K disc on this Mac and The Shining's 4K disc on Windows, the film and extras ripped straight to the NAS.
 - [x] Folder picker (Finder, File Explorer, zenity/kdialog, typed-path fallback) and a remembered library folder. The Windows and Linux pickers compile but haven't been run on those systems yet.
 - [x] Switch library folder without options: Enter or F at startup, the last five remembered, and a switch at the destination step.
-- [x] TheDiscDB first (2026-12-14): fingerprint the mounted disc, look it up, pair its titles with the scan by playlist, size and length, and name the film, cuts and extras from the entry, with deleted scenes and trailers in their folders. Falls back to dvdcompare when the disc isn't known, can't be fingerprinted, or doesn't line up. Checked end to end against the real E.T. 2022 4K disc: TheDiscDB found it by its fingerprint, and all 18 extras it names were paired with MakeMKV's titles. The DVD fingerprint follows TheDiscDB's and ShelfRip's definition but hasn't been checked against a real DVD yet.
+- [x] TheDiscDB first (2026-12-14): fingerprint the mounted disc, look it up, pair its titles with the scan by playlist, size and length, and name the film, cuts and extras from the entry, with deleted scenes and trailers in their folders. Falls back to dvdcompare when the disc isn't known, can't be fingerprinted, or doesn't line up. Checked end to end against the real E.T. 2022 4K disc: TheDiscDB found it by its fingerprint, and all 18 extras it names were paired with MakeMKV's titles. The Shining's 4K disc was also found and ripped this way, on Windows (2026-12-15). The DVD fingerprint follows TheDiscDB's and ShelfRip's definition but hasn't been checked against a real DVD yet.
 - [x] Pointing to TheDiscDB (2026-12-15): after ripping a disc TheDiscDB doesn't have, Discern asks once whether to open thediscdb.com/contribute, where the site reads the disc and walks the user through adding it (Don't ask again turns it off). Nothing is sent. A fuller version is set aside: see [docs/thediscdb-contributions.md](docs/thediscdb-contributions.md).
 - [x] Spectre.Console flow: library → drive → TheDiscDB, or search (while the disc is read) → edition → checklist → confirm → rip → summary. MakeMKV's output is saved to `makemkv-logs` in the cache folder.
 - [x] Clear messages for: no disc (with the drive's live state), MakeMKV not found, expired beta, read errors, and MakeMKV already running (the MakeMKV app, or a rip left running by a force-quit), shown as a warning at the disc step.
 - [x] Closing the app at any point (Ctrl+C, closing the terminal window, logging out, a crash) stops every makemkvcon it started and deletes this run's unfinished files. A force-quit or power cut can't be handled in the moment, so the next rip of that film offers to delete what it left (files untouched for 2 minutes only). makemkvcon gets its own input, not the terminal, so it can't take keys typed at the app's prompts. Tested with a slow stand-in for MakeMKV: stopping four ways during the disc read and mid-rip leaves nothing running and nothing behind, except the force-quit case before the next run.
 
-**Done when:** you insert a DVD and, without opening the MakeMKV GUI, end up with the film and only the extras you chose, correctly named and laid out for Jellyfin, on the NAS, with nothing large written to the computer's drive.
+**Done when:** you insert a DVD and, without opening the MakeMKV GUI, end up with the film and only the extras you chose, correctly named and laid out for Jellyfin, on the NAS, with nothing large written to the computer's drive. Met with 4K discs on macOS and Windows (2026-12-15); a DVD hasn't been tried yet.
 
 ### Phase 2: polish
 
 - [ ] PAL fallback and grouped-scene detection (extras authored as chapters of one title). Editions are already ranked by match, and play-alls detected.
 - [ ] More settings (minlength, tolerance). The library folder and `MakeMkvPath` are already in settings.json.
 - [ ] Before ripping, check that the destination is reachable (NAS mounted) and has enough free space. Retry and skip for titles that fail.
-- [x] Packaging: on a version tag, `.github/workflows/release.yml` runs the tests on Mac, Windows and Linux (`tests.yml`, which also runs on every push to main), builds one self-contained executable each for Mac (Apple silicon, Intel), Windows and Linux, checks it starts and reports the tag's version and that the Mac builds are signed, installs each build with its install script through the one-line command (`curl … | sh` on Mac and Linux, `irm … | iex` in Windows PowerShell 5.1 and PowerShell 7), checks `discern` then runs in a new shell and that a second install doesn't add it to PATH twice, and drafts a GitHub release with the builds, the install scripts, install steps and SHA-256 checksums. The installers put Discern in the user's own folder (`~/.local/bin`, `%LOCALAPPDATA%\Programs\Discern`) and add it to PATH, with no administrator password. The build steps and the Mac installer were run on this Mac (2026-12-14); the workflow, and so the Windows installer, haven't run on GitHub yet. Homebrew and winget are in [ROADMAP.md](ROADMAP.md).
+- [x] Packaging: on a version tag, `.github/workflows/release.yml` runs the tests on Mac, Windows and Linux (`tests.yml`, which also runs on every push to main), builds one self-contained executable each for Mac (Apple silicon, Intel), Windows and Linux, checks it starts and reports the tag's version and that the Mac builds are signed, installs each build with its install script through the one-line command (`curl … | sh` on Mac and Linux, `irm … | iex` in Windows PowerShell 5.1 and PowerShell 7), checks `discern` then runs in a new shell and that a second install doesn't add it to PATH twice, and drafts a GitHub release with the builds, the install scripts, install steps and SHA-256 checksums. The installers put Discern in the user's own folder (`~/.local/bin`, `%LOCALAPPDATA%\Programs\Discern`) and add it to PATH, with no administrator password. The build steps and the Mac installer were run on this Mac (2026-12-14). The workflow has since built and published 0.1.0 and 0.2.0 (2026-12-15), `check-release.yml` installed each from GitHub, and the Windows one-line install was used for real to rip The Shining. Homebrew and winget are in [ROADMAP.md](ROADMAP.md).
 - [ ] A `.command` launcher on macOS so double-clicking opens Discern in Terminal.
 
 ### Later

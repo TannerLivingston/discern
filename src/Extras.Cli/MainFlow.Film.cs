@@ -85,7 +85,7 @@ internal sealed partial class MainFlow
     /// <summary>The film's name and year, typed, for the folder name.</summary>
     private static ChosenFilm AskForFilmName(string typed)
     {
-        Ui.Info("The film's folder is named \"Title (Year)\", which is how Jellyfin finds it.");
+        Ui.Info("The film's folder is named \"Title (Year)\", which is how media servers find it.");
         var text = AnsiConsole.Prompt(new TextPrompt<string>("Film title and year, e.g. Apollo 13 (1995):").DefaultValue(typed));
         var film = FilmTitle.Parse(text);
         Ui.Success(film.DisplayName);

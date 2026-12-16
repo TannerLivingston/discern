@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Extras.Core.MakeMkv;
+using Extras.Core.Output.MediaServers;
 
 namespace Extras.Core.Settings;
 
@@ -20,6 +21,18 @@ public sealed class AppSettings
     /// between e.g. Movies and TV Shows with one pick.
     /// </summary>
     public List<string> RecentLibraryFolders { get; set; } = [];
+
+    /// <summary>
+    /// The media server the library is for ("Jellyfin", "Emby", "Plex" or "Kodi"), which decides how
+    /// files are named and arranged. Null until chosen: Discern asks at the start. A value it
+    /// doesn't know counts as not chosen, rather than spoiling the rest of the settings.
+    /// </summary>
+    [JsonConverter(typeof(OptionalEnumConverter<MediaServer>))]
+    public MediaServer? MediaServer { get; set; }
+
+    /// <summary>The profile for <see cref="MediaServer"/>; Jellyfin's until one is chosen.</summary>
+    [JsonIgnore]
+    public MediaServerProfile MediaServerProfile => MediaServer is { } server ? MediaServerProfile.For(server) : MediaServerProfile.Jellyfin;
 
     /// <summary>
     /// Languages whose audio and subtitles are kept, by ISO 639-2 code ("eng"). Tracks in other
@@ -69,6 +82,40 @@ public sealed class AppSettings
         a.TrimEnd('/', '\\'),
         b.TrimEnd('/', '\\'),
         OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// Reads and writes an optional enum by name ("Plex"). Anything else (a misspelt name, a number)
+/// reads as null, so one bad value in settings.json doesn't reset every other setting.
+/// </summary>
+internal sealed class OptionalEnumConverter<T> : JsonConverter<T?> where T : struct, Enum
+{
+    public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            reader.Skip();
+            return null;
+        }
+
+        // By name only: Enum.TryParse would also take "2" or "Emby, Plex".
+        var text = reader.GetString();
+        foreach (var value in Enum.GetValues<T>())
+        {
+            if (string.Equals(value.ToString(), text, StringComparison.OrdinalIgnoreCase))
+                return value;
+        }
+
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, T? value, JsonSerializerOptions options)
+    {
+        if (value is { } known)
+            writer.WriteStringValue(known.ToString());
+        else
+            writer.WriteNullValue();
+    }
 }
 
 /// <summary>Loads and saves <see cref="AppSettings"/> as settings.json in the given folder.</summary>

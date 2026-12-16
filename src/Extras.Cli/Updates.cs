@@ -37,11 +37,16 @@ internal sealed class Updates(Installation installation, UpdateChecker checker, 
             return;
 
         Available = newer;
-        AnsiConsole.MarkupLine($"[aqua]↑[/] [bold]Discern {Markup.Escape(newer.Version)}[/] is out (you have {Markup.Escape(version)}).");
+        var lines = new List<Spectre.Console.Rendering.IRenderable>
+        {
+            new Markup($"[bold]Discern {Markup.Escape(newer.Version)}[/] is out (you have {Markup.Escape(version)})."),
+        };
         if (newer.PageUrl.Length > 0)
-            AnsiConsole.MarkupLine($"  What's new: [link]{Markup.Escape(newer.PageUrl)}[/]");
+            lines.Add(new Markup($"What's new: [link]{Markup.Escape(newer.PageUrl)}[/]"));
         if (installation.UpdateCommand is { } command)
-            AnsiConsole.MarkupLine($"  Update it with: [bold]{Markup.Escape(command)}[/]");
+            lines.Add(new Markup($"Update it with: [bold]{Markup.Escape(command)}[/]"));
+        AnsiConsole.WriteLine();
+        AnsiConsole.Write(Widgets.Card(new Rows(lines), $"[{Theme.Accent} bold]↑[/] [bold]Update available[/]", Theme.Accent));
     }
 
     /// <summary><c>discern --update</c>: checks now, and installs a newer release if there is one.</summary>
@@ -83,7 +88,7 @@ internal sealed class Updates(Installation installation, UpdateChecker checker, 
         UpdateOutcome outcome = UpdateOutcome.Failed("The update didn't run.");
         await AnsiConsole.Progress()
             .AutoClear(false)
-            .Columns(new TaskDescriptionColumn(), new ProgressBarColumn(), new PercentageColumn(), new DownloadedColumn())
+            .Columns(new TaskDescriptionColumn(), Ui.Bar(), new PercentageColumn(), new DownloadedColumn())
             .StartAsync(async context =>
             {
                 var task = context.AddTask("Downloading", maxValue: 1);

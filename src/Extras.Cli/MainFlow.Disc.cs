@@ -15,7 +15,7 @@ internal sealed partial class MainFlow
     /// <summary>Finds a drive with a disc in it, waiting for one to be inserted and loaded if needed.</summary>
     private static async Task<OpticalDrive?> FindDiscAsync(MakeMkvClient makeMkv, CancellationToken cancellationToken)
     {
-        Ui.Step("Disc");
+        Ui.Step("Disc", Ui.Stage.Disc);
 
         if (MakeMkvProcessRunner.OthersRunning() > 0)
         {
@@ -57,7 +57,7 @@ internal sealed partial class MainFlow
         var loadingSince = new Dictionary<int, DateTime>();
         var explained = false;
 
-        await AnsiConsole.Status().StartAsync("Looking for your disc drive…", async status =>
+        await Ui.Status().StartAsync("Looking for your disc drive…", async status =>
         {
             while (result is null)
             {
@@ -121,7 +121,7 @@ internal sealed partial class MainFlow
             ? "No disc drive found yet. It may be waking up; if it's unplugged, connect it."
             : string.Join("  ·  ", drives.Select(d => $"{d.ShortName}: {Describe(d)}"));
         var ago = (int)(now - checkedAt).TotalSeconds;
-        return $"{Markup.Escape(states)}  [grey]· checked {(ago == 0 ? "just now" : $"{ago} s ago")}[/]";
+        return $"{Markup.Escape(states)}  [{Theme.Muted}]· checked {(ago == 0 ? "just now" : $"{ago} s ago")}[/]";
 
         string Describe(OpticalDrive drive) => drive.State switch
         {
@@ -145,7 +145,7 @@ internal sealed partial class MainFlow
             {
                 await AnsiConsole.Progress()
                     .AutoClear(true)
-                    .Columns(new TaskDescriptionColumn(), new ProgressBarColumn(), new PercentageColumn(), new ElapsedTimeColumn())
+                    .Columns(new TaskDescriptionColumn(), Ui.Bar(), new PercentageColumn(), new ElapsedTimeColumn())
                     .StartAsync(async context =>
                     {
                         var task = context.AddTask("Reading the disc's titles", maxValue: 100);

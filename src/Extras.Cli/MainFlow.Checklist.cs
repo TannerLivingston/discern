@@ -4,6 +4,7 @@ using Extras.Core.Output;
 using Extras.Core.Planning;
 using Extras.Core.Settings;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace Extras.Cli;
 
@@ -68,7 +69,7 @@ internal sealed partial class MainFlow
 
     private static void ShowChecklist(RipPlan plan, bool showShort)
     {
-        Ui.Step("What's on the disc");
+        Ui.Step("What's on the disc", Ui.Stage.Titles);
         AnsiConsole.MarkupLine($"Saving to [bold]{Markup.Escape(plan.MovieFolder)}[/]");
 
         var match = plan.MatchResult;
@@ -86,32 +87,14 @@ internal sealed partial class MainFlow
 
         var paths = plan.Paths();
         var visible = VisibleTitles(plan, showShort);
-        var table = new Table().Border(TableBorder.Rounded).BorderColor(Color.Grey)
-            .AddColumn(new TableColumn("#").RightAligned())
-            .AddColumn(new TableColumn("Rip").Centered())
-            .AddColumn(new TableColumn("Length").RightAligned())
-            .AddColumn("What it is")
-            .AddColumn("Saved as");
-
-        foreach (var title in visible)
-        {
-            var saved = Markup.Escape(Path.GetRelativePath(plan.MovieFolder, paths[title]));
-            table.AddRow(
-                new Text(title.Title.Index.ToString()),
-                new Markup(title.Ticked ? "[green]✓[/]" : "[grey]·[/]"),
-                new Text(Durations.Format(title.Title.Duration)),
-                new Markup(DescribeMarkup(title)),
-                new Markup(title.Ticked ? saved : $"[grey]{saved}[/]"));
-        }
-
-        AnsiConsole.Write(table);
+        AnsiConsole.Write(ChecklistTable(plan, paths, visible));
 
         foreach (var title in visible.Where(t => t.Match.Note is not null && (t.Ticked || t.Match.Role != TitleRole.Unknown)))
-            Ui.Info($"  #{title.Title.Index}: {title.Match.Note}");
+            Ui.Note($"#{title.Title.Index}", title.Match.Note!);
         if (visible.Any(t => t.Ticked && t.NameNeedsChecking))
-            AnsiConsole.MarkupLine("[yellow]⚠[/] [grey]dvdcompare lost some letters in these names (accents, curly apostrophes). Use Rename to fix them.[/]");
+            AnsiConsole.Write(Widgets.Marked("[yellow]⚠[/]", "dvdcompare lost some letters in these names (accents, curly apostrophes). Use Rename to fix them."));
         if (visible.Any(t => t.Ticked && t.Match.Uncertain))
-            AnsiConsole.MarkupLine("[yellow]?[/] [grey]Another title or extra has nearly the same length, so these could be swapped. Check them after ripping.[/]");
+            AnsiConsole.Write(Widgets.Marked("[yellow]?[/]", "Another title or extra has nearly the same length, so these could be swapped. Check them after ripping."));
         if (match.NotFound.Count > 0)
         {
             var names = string.Join(", ", match.NotFound.Take(6).Select(e => e.Title));
@@ -125,6 +108,58 @@ internal sealed partial class MainFlow
         ShowLanguages(plan);
     }
 
+    /// <summary>
+    /// The checklist's table. Ticked titles have a green ✓ and unticked ones a muted ·, with the
+    /// whole row muted. When "What it is" and "Saved as" fit side by side they're two columns;
+    /// in a narrower window "Saved as" goes on a second line under the name, so nothing wraps
+    /// mid-path.
+    /// </summary>
+    private static Table ChecklistTable(RipPlan plan, IReadOnlyDictionary<PlannedTitle, string> paths, IReadOnlyList<PlannedTitle> visible)
+    {
+        var rows = visible.Select(t => (
+            Title: t,
+            What: DescribeMarkup(t),
+            Saved: Path.GetRelativePath(plan.MovieFolder, paths[t]))).ToList();
+
+        // Two text columns plus "#", "Rip", "Length", and each column's border and padding.
+        var widest = rows.Count == 0 ? 0 : rows.Max(r => Markup.Remove(r.What).Length) + rows.Max(r => r.Saved.Length);
+        var sideBySide = AnsiConsole.Profile.Width >= 110 || widest + 4 + 3 + 7 + 16 <= AnsiConsole.Profile.Width;
+
+        var table = new Table().Border(TableBorder.Rounded).BorderStyle(Theme.MutedStyle)
+            .AddColumn(new TableColumn("[bold]#[/]").RightAligned())
+            .AddColumn(new TableColumn("[bold]Rip[/]").Centered())
+            .AddColumn(new TableColumn("[bold]Length[/]").RightAligned());
+        if (sideBySide)
+            table.AddColumn("[bold]What it is[/]").AddColumn("[bold]Saved as[/]");
+        else
+            table.AddColumn($"[bold]What it is[/] [{Theme.Muted}]→ saved as[/]");
+
+        foreach (var (title, what, saved) in rows)
+        {
+            var muted = !title.Ticked;
+            var savedMarkup = muted ? $"[{Theme.Muted}]{Markup.Escape(saved)}[/]" : Theme.PathMarkup(saved, boldLeaf: false);
+            var cells = new List<IRenderable>
+            {
+                new Markup(muted ? $"[{Theme.Muted}]{title.Title.Index}[/]" : title.Title.Index.ToString()),
+                new Markup(title.Ticked ? $"[{Theme.Ok} bold]✓[/]" : $"[{Theme.Muted}]·[/]"),
+                new Markup(muted ? $"[{Theme.Muted}]{Durations.Format(title.Title.Duration)}[/]" : Durations.Format(title.Title.Duration)),
+            };
+            if (sideBySide)
+            {
+                cells.Add(new Markup(what));
+                cells.Add(new Markup(savedMarkup));
+            }
+            else
+            {
+                cells.Add(new Rows(new Markup(what), new Markup($"[{Theme.Muted}]→[/] {savedMarkup}")));
+            }
+
+            table.AddRow(cells);
+        }
+
+        return table;
+    }
+
     private static string DescribeMarkup(PlannedTitle title)
     {
         var name = Markup.Escape(title.Name);
@@ -135,8 +170,8 @@ internal sealed partial class MainFlow
             _ when title.Renamed => name,
             _ => title.Match.Role switch
             {
-                TitleRole.Unknown => "[grey]Unidentified[/]",
-                TitleRole.Duplicate => "[grey]Same length as the film[/]",
+                TitleRole.Unknown => "[grey50]Unidentified[/]",
+                TitleRole.Duplicate => "[grey50]Same length as the film[/]",
                 TitleRole.PlayAll => title.Match.Extra is null ? "Play all" : $"Play all: {name}",
                 _ => name,
             },
@@ -147,7 +182,7 @@ internal sealed partial class MainFlow
         if (title.Match.Uncertain)
             text += " [yellow]?[/]";
         if (title.Match.Extra is { IsStartupTrailer: true })
-            text += " [grey](start-up trailer)[/]";
+            text += " [grey50](start-up trailer)[/]";
         if (title.AlreadySaved)
             text += " [green](already saved)[/]";
         return text;
@@ -166,7 +201,7 @@ internal sealed partial class MainFlow
         var folder = Path.GetFileName(plan.MovieFolder);
         if (unticked.FirstOrDefault(t => t.Role == PlannedRole.Film) is { } film)
             AnsiConsole.MarkupLine($"[green]✓[/] The film is already saved in {Markup.Escape(folder)} as {Markup.Escape(Path.GetFileName(paths[film]))}, so it's unticked. "
-                                   + "[grey]Tick it to keep both copies or replace that one.[/]");
+                                   + "[grey50]Tick it to keep both copies or replace that one.[/]");
 
         var extras = unticked.Where(t => t.Role != PlannedRole.Film).ToList();
         if (extras.Count > 0)
@@ -202,12 +237,12 @@ internal sealed partial class MainFlow
     {
         var paths = plan.Paths();
         var visible = VisibleTitles(plan, showShort);
-        var prompt = new MultiSelectionPrompt<PlannedTitle>()
+        var prompt = Ui.TickList<PlannedTitle>()
             .Title("Which titles should be ripped?")
             .NotRequired()
             .PageSize(20)
-            .MoreChoicesText("[grey](more below: use the arrow keys)[/]")
-            .InstructionsText("[grey](Space ticks or unticks a title. Enter when done.)[/]")
+            .MoreChoicesText("[grey50](more below: use the arrow keys)[/]")
+            .InstructionsText("[grey50](Space ticks or unticks a title. Enter when done.)[/]")
             .UseConverter(title => Markup.Escape(ChoiceLabel(plan, paths, title)))
             .AddChoices(visible);
         foreach (var title in visible.Where(t => t.Ticked))
@@ -377,21 +412,20 @@ internal sealed partial class MainFlow
             return false;
         }
 
-        Ui.Step("Ready to rip");
+        Ui.Step("Ready to rip", Ui.Stage.Titles);
         var paths = plan.Paths();
-        var tree = new Tree($"[bold]{Markup.Escape(Path.GetFileName(plan.MovieFolder))}/[/]").Guide(TreeGuide.Line);
+        var tree = new Tree(Theme.PathMarkup(plan.MovieFolder + Path.DirectorySeparatorChar)).Guide(TreeGuide.Line).Style(Theme.MutedStyle);
         foreach (var title in ticked.Where(t => t.Role != PlannedRole.Extra))
-            tree.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey]{Durations.Format(title.Title.Duration)}[/]");
+            tree.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey50]{Durations.Format(title.Title.Duration)}[/]");
         // Two kinds can share a folder (Kodi keeps every extra in Extras).
         foreach (var folder in ticked.Where(t => t.Role == PlannedRole.Extra).GroupBy(t => plan.Profile.ExtrasFolder(t.Kind)).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var node = tree.AddNode($"{Markup.Escape(folder.Key)}/");
+            var node = tree.AddNode($"[bold]{Markup.Escape(folder.Key)}/[/]");
             foreach (var title in folder)
-                node.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey]{Durations.Format(title.Title.Duration)}[/]");
+                node.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey50]{Durations.Format(title.Title.Duration)}[/]");
         }
 
-        AnsiConsole.Write(tree);
-        Ui.Info($"{ticked.Count} title{(ticked.Count == 1 ? "" : "s")}, about {Ui.Size(plan.TickedBytes)}, written straight to {plan.MovieFolder}.");
+        AnsiConsole.Write(ConfirmCard(tree, $"{ticked.Count} title{(ticked.Count == 1 ? "" : "s")}, about {Ui.Size(plan.TickedBytes)}, written straight to this folder."));
         ShowLanguages(plan);
         Ui.Info("MakeMKV reads the disc's layout again before each title, so each one starts with a short pause.");
         if (plan.ReplaceExistingFilm && plan.Film is { Ticked: true })
@@ -402,4 +436,8 @@ internal sealed partial class MainFlow
             new Ui.Choice<string>("← Back to the list", null),
         ]) == "start";
     }
+
+    /// <summary>The tree of what will be saved and its size, in a panel headed "What will be saved".</summary>
+    private static IRenderable ConfirmCard(Tree tree, string total) =>
+        Widgets.Card(new Rows(tree, new Text(""), new Markup($"[bold]{Markup.Escape(total)}[/]")), "[bold]What will be saved[/]", Theme.Accent);
 }

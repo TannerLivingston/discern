@@ -23,12 +23,12 @@ internal sealed partial class MainFlow
         var choices = LanguageCodes.Common
             .Concat(current.Where(c => !LanguageCodes.Common.Any(l => LanguageCodes.Same(l.Code, c))).Select(c => new Language(c, c)))
             .ToList();
-        var prompt = new MultiSelectionPrompt<Language>()
+        var prompt = Ui.TickList<Language>()
             .Title("Which languages do you want?")
             .NotRequired()
             .PageSize(15)
-            .MoreChoicesText("[grey](more below: use the arrow keys)[/]")
-            .InstructionsText("[grey](Space ticks or unticks a language. Enter when done.)[/]")
+            .MoreChoicesText("[grey50](more below: use the arrow keys)[/]")
+            .InstructionsText("[grey50](Space ticks or unticks a language. Enter when done.)[/]")
             .UseConverter(l => Markup.Escape(l.Name))
             .AddChoices(choices);
         foreach (var language in choices.Where(l => current.Any(c => LanguageCodes.Same(c, l.Code))))
@@ -131,10 +131,10 @@ internal sealed partial class MainFlow
 
     private static List<string> Pick(string question, List<Language> languages, IReadOnlyList<string>? current, bool required, Func<Language, string> note)
     {
-        var prompt = new MultiSelectionPrompt<Language>()
+        var prompt = Ui.TickList<Language>()
             .Title(question)
             .PageSize(15)
-            .InstructionsText($"[grey](Space ticks or unticks a language. Enter when done.{(required ? "" : " Untick them all for none.")})[/]")
+            .InstructionsText($"[grey50](Space ticks or unticks a language. Enter when done.{(required ? "" : " Untick them all for none.")})[/]")
             .UseConverter(l => Markup.Escape(l.Name + note(l)))
             .AddChoices(languages);
         if (required)

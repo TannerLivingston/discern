@@ -22,9 +22,9 @@ internal sealed partial class MainFlow
     /// </summary>
     private async Task<DiscLookup> LookUpDiscAsync(OpticalDrive drive, CancellationToken cancellationToken)
     {
-        Ui.Step("Look the disc up on TheDiscDB");
+        Ui.Step("Look the disc up on TheDiscDB", Ui.Stage.Names);
 
-        var fingerprint = await AnsiConsole.Status().StartAsync(
+        var fingerprint = await Ui.Status().StartAsync(
             "Reading the disc's fingerprint…", _ => ReadFingerprintAsync(drive, cancellationToken));
         if (fingerprint is null)
         {
@@ -35,7 +35,7 @@ internal sealed partial class MainFlow
         IReadOnlyList<KnownDisc> found;
         try
         {
-            found = await AnsiConsole.Status().StartAsync(
+            found = await Ui.Status().StartAsync(
                 "Looking the disc up on TheDiscDB…", _ => theDiscDb.FindAsync(fingerprint, cancellationToken));
         }
         catch (TheDiscDbException e)
@@ -55,14 +55,13 @@ internal sealed partial class MainFlow
             : Ui.Menu("TheDiscDB lists this disc more than once. Which is yours?",
                 found.Select(d => new Ui.Choice<KnownDisc>($"{d.Film.DisplayName} · {d.Describe}", d)))!;
 
-        Ui.Success($"{known.Film.DisplayName} · {known.Describe}");
         var extras = known.Titles.Count(t => t.IsNamed && !t.IsMainMovie);
         var film = known.Titles.Any(t => t.IsMainMovie) ? "the film and " : "";
-        Ui.Info($"TheDiscDB names {film}{extras} extra{(extras == 1 ? "" : "s")} on this disc.");
+        Ui.Found("Found on TheDiscDB", known.Film.DisplayName, known.Describe, $"TheDiscDB names {film}{extras} extra{(extras == 1 ? "" : "s")} on this disc.");
         if (known.IsSeries)
             Ui.Warning("TheDiscDB lists this as a TV series. For now the app lays discs out as films, so episodes are saved as extras.");
 
-        AnsiConsole.MarkupLine("  Press [bold]Enter[/] to use its names, or [bold]D[/] to find the film on dvdcompare.net instead.");
+        Ui.Keys($"Press {Ui.Key("Enter")} to use its names, or {Ui.Key("D")} to find the film on dvdcompare.net instead.");
         return Ui.WaitForEnterOr(ConsoleKey.D) ? NothingFound : new DiscLookup(known, NotInTheDiscDb: false);
     }
 

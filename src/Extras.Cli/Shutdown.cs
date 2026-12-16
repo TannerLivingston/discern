@@ -35,7 +35,7 @@ internal static class Shutdown
             else
             {
                 // Say so, so the app never seems to just vanish.
-                AnsiConsole.MarkupLine("\n[grey]Stopped (Ctrl+C).[/]");
+                AnsiConsole.MarkupLine("\n[grey50]Stopped (Ctrl+C).[/]");
                 StopEverything();
             }
         };

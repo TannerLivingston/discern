@@ -13,6 +13,9 @@ internal sealed partial class MainFlow
     /// <summary>How the rip went: the exit code, each title's outcome, and whether the user stopped it.</summary>
     private sealed record RipResult(int ExitCode, IReadOnlyList<RipOutcome> Outcomes, bool Stopped);
 
+    /// <summary>How long the rip took, for the summary.</summary>
+    private readonly System.Diagnostics.Stopwatch _ripTime = new();
+
     /// <summary>Where ripping paused: the title it was about to rip, and why.</summary>
     private sealed record Pause(PlannedTitle Title, DestinationReport Report);
 
@@ -23,7 +26,7 @@ internal sealed partial class MainFlow
     /// </summary>
     private async Task<RipResult> RipAsync(MakeMkvClient makeMkv, OpticalDrive drive, RipPlan plan, CancellationToken cancellationToken)
     {
-        Ui.Step("Ripping");
+        Ui.Step("Ripping", Ui.Stage.Rip);
         using var awake = KeepAwake.Start();
         Ui.Info("Press Ctrl+C to stop. The title being ripped is abandoned; finished files are kept."
                 + (awake.Active ? " The computer won't go to sleep until it's done." : ""));
@@ -44,6 +47,7 @@ internal sealed partial class MainFlow
         }
 
         CleanUpEarlierRuns(writer);
+        _ripTime.Restart();
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var whileRipping = Shutdown.WhileRipping(writer, stop.Cancel);
@@ -105,16 +109,12 @@ internal sealed partial class MainFlow
         await AnsiConsole.Progress()
             .AutoClear(false)
             .HideCompleted(false)
-            .Columns(
-                new TaskDescriptionColumn { Alignment = Justify.Left },
-                new ProgressBarColumn { Width = 24 },
-                new PercentageColumn(),
-                new TimeLeftColumn(),
-                new SpinnerColumn())
+            .Columns(RipColumns())
+            .UseRenderHook(RipHeader(titles))
             .StartAsync(async context =>
             {
                 var tasks = titles
-                    .Select(t => (Title: t, Task: context.AddTask(Markup.Escape(Label(plan, paths, t)), autoStart: false, maxValue: 100)))
+                    .Select(t => (Title: t, Task: context.AddTask($"[grey50]·[/] {Markup.Escape(Label(plan, paths, t))}", autoStart: false, maxValue: 100)))
                     .ToList();
 
                 foreach (var (title, task) in tasks)
@@ -126,13 +126,14 @@ internal sealed partial class MainFlow
                     var report = Destination.Check(writer.MovieFolder, Destination.BytesNeeded([title.Title], plan.Languages));
                     if (!report.Reachable || report.Space == SpaceVerdict.TooSmall)
                     {
-                        task.Description = $"[yellow]paused[/] {Markup.Escape(Label(plan, paths, title))}";
+                        task.Description = $"[yellow bold]![/] [yellow]paused[/] {Markup.Escape(Label(plan, paths, title))}";
                         pause = new Pause(title, report);
                         break;
                     }
 
                     task.State.Update<bool>(TimeLeftColumn.Copying, _ => false);
                     task.StartTask();
+                    task.Description = $"[{Theme.Accent} bold]›[/] {Markup.Escape(Label(plan, paths, title))}";
                     var progress = new Ui.Callback<RipProgress>(p =>
                     {
                         task.State.Update<bool>(TimeLeftColumn.Copying, _ => p.Copying);
@@ -147,7 +148,7 @@ internal sealed partial class MainFlow
                     }
                     catch (OperationCanceledException)
                     {
-                        task.Description = $"[yellow]stopped[/] {Markup.Escape(Label(plan, paths, title))}";
+                        task.Description = $"[yellow bold]![/] [yellow]stopped[/] {Markup.Escape(Label(plan, paths, title))}";
                         task.StopTask();
                         break;
                     }
@@ -215,7 +216,7 @@ internal sealed partial class MainFlow
         Ui.Warning(failed.Count == 1 ? "1 title wasn't saved:" : $"{failed.Count} titles weren't saved:");
         foreach (var title in failed)
         {
-            var reason = tally.OutcomeOf(title)?.Message is { } message ? $": [grey]{Markup.Escape(message)}[/]" : "";
+            var reason = tally.OutcomeOf(title)?.Message is { } message ? $": [grey50]{Markup.Escape(message)}[/]" : "";
             AnsiConsole.MarkupLine($"  #{title.Title.Index} {Markup.Escape(Path.GetFileNameWithoutExtension(paths[title]))}{reason}");
         }
 
@@ -291,9 +292,36 @@ internal sealed partial class MainFlow
         {
             if (!task.IsStarted || task.IsFinished || task.State.Get<bool>(Copying))
                 return _timeLeft.Render(options, task, deltaTime);
-            return task.State.Get<bool>(Waiting) ? new Markup("[yellow]waiting for drive[/]") : new Markup("[grey]preparing[/]");
+            return task.State.Get<bool>(Waiting) ? new Markup("[yellow]waiting for drive[/]") : new Markup("[grey50]preparing[/]");
         }
     }
+
+    /// <summary>The rip's progress columns, in Discern's colours; the bar is shorter in a narrow window.</summary>
+    private static ProgressColumn[] RipColumns() =>
+    [
+        new TaskDescriptionColumn { Alignment = Justify.Left },
+        Ui.Bar(AnsiConsole.Profile.Width >= 110 ? 30 : 14),
+        new PercentageColumn { Style = new Style(decoration: Decoration.Bold), CompletedStyle = Style.Parse(Theme.Ok) },
+        new TimeLeftColumn(),
+        new SpinnerColumn(Spinner.Known.Dots) { Style = Theme.AccentStyle, CompletedText = " " },
+    ];
+
+    /// <summary>
+    /// A line above the progress bars for the whole round: which title is going, and how much of
+    /// the disc has been read, e.g. "Title 3 of 6 · 34.2 GB of 71.4 GB read (48%)".
+    /// </summary>
+    private static Func<IRenderable, IReadOnlyList<ProgressTask>, IRenderable> RipHeader(IReadOnlyList<PlannedTitle> titles) => (bars, tasks) =>
+    {
+        if (tasks.Count != titles.Count || titles.Count < 2)
+            return bars;
+        var total = titles.Sum(t => t.Title.SizeBytes);
+        var read = (long)tasks.Select((task, i) => task.Percentage / 100 * titles[i].Title.SizeBytes).Sum();
+        var current = tasks.Count(t => t.IsStarted);
+        var percent = total > 0 ? read * 100 / total : 0;
+        return new Rows(
+            new Markup($"[bold]Title {Math.Max(current, 1)} of {titles.Count}[/] [{Theme.Muted}]·[/] {Ui.Size(read)} of {Ui.Size(total)} read [{Theme.Muted}]({percent}%)[/]"),
+            bars);
+    };
 
     private static string Label(RipPlan plan, IReadOnlyDictionary<PlannedTitle, string> paths, PlannedTitle title, string? savedPath = null)
     {
@@ -307,35 +335,70 @@ internal sealed partial class MainFlow
     private void ShowSummary(RipPlan plan, RipTally tally, bool stopped)
     {
         Ui.Step(stopped ? "Stopped" : "Done");
+        _ripTime.Stop();
 
-        var table = new Table().Border(TableBorder.Rounded).BorderColor(Color.Grey)
-            .AddColumn(new TableColumn("#").RightAligned())
-            .AddColumn("Result");
-
+        var list = new Grid()
+            .AddColumn(new GridColumn().NoWrap().Padding(0, 0, 1, 0))
+            .AddColumn(new GridColumn().NoWrap().RightAligned().Padding(0, 0, 1, 0))
+            .AddColumn(new GridColumn().Padding(0, 0, 0, 0));
         foreach (var title in tally.Titles)
         {
             var outcome = tally.OutcomeOf(title);
-            var path = outcome?.Path is { } saved ? Markup.Escape(Path.GetRelativePath(plan.MovieFolder, saved)) : "";
-            var message = outcome?.Message is { } text ? $"\n[grey]{Markup.Escape(text)}[/]" : "";
-            var result = outcome?.Kind switch
+            var path = outcome?.Path is { } saved ? Theme.PathMarkup(Path.GetRelativePath(plan.MovieFolder, saved), boldLeaf: false) : "";
+            var message = outcome?.Message is { } text ? $"\n[grey50]{Markup.Escape(text)}[/]" : "";
+            var (mark, result) = outcome?.Kind switch
             {
-                RipOutcomeKind.Saved => $"[green]✓[/] {path}{message}",
-                RipOutcomeKind.SavedForChecking => $"[yellow]⚠[/] {path}{message}",
-                RipOutcomeKind.Failed => $"[red]✗ Not saved[/]{message}",
-                _ when tally.WasSkipped(title) => "[grey]· Skipped[/]",
-                _ => "[grey]· Not ripped[/]",
+                RipOutcomeKind.Saved => ($"[{Theme.Ok} bold]✓[/]", $"{path}{message}"),
+                RipOutcomeKind.SavedForChecking => ($"[{Theme.Warn} bold]⚠[/]", $"{path}{message}"),
+                RipOutcomeKind.Failed => ($"[{Theme.Bad} bold]✗[/]", $"[bold]Not saved[/]{message}"),
+                _ when tally.WasSkipped(title) => ("[grey50]·[/]", "[grey50]Skipped[/]"),
+                _ => ("[grey50]·[/]", "[grey50]Not ripped[/]"),
             };
-            table.AddRow(new Text(title.Title.Index.ToString()), new Markup(result));
+            list.AddRow(new Markup(mark), new Markup($"[grey50]#{title.Title.Index}[/]"), new Markup(result));
         }
-
-        AnsiConsole.Write(table);
 
         var savedCount = tally.SavedCount;
         var failed = tally.Failed.Count > 0;
-        Ui.Success($"Saved {savedCount} file{(savedCount == 1 ? "" : "s")} in {plan.MovieFolder}");
+        var total = tally.Titles.Count;
+        var (color, header) = (savedCount, failed || stopped || savedCount < total) switch
+        {
+            (0, _) => (Theme.Bad, $"[{Theme.Bad} bold]✗[/] [bold]Nothing saved[/]"),
+            (_, false) => (Theme.Ok, $"[{Theme.Ok} bold]✓[/] [bold]Saved {savedCount} file{(savedCount == 1 ? "" : "s")}[/]"),
+            _ => (Theme.Warn, $"[{Theme.Warn} bold]⚠[/] [bold]Saved {savedCount} of {total} titles[/]"),
+        };
+
+        var facts = new List<string>();
+        if (SavedBytes(tally) is > 0 and var bytes)
+            facts.Add(Ui.Size(bytes));
+        if (_ripTime.Elapsed > TimeSpan.Zero)
+            facts.Add(facts.Count > 0 ? $"in {Durations.Format(_ripTime.Elapsed)}" : $"Took {Durations.Format(_ripTime.Elapsed)}");
+        var where = $"Saved in {Theme.PathMarkup(plan.MovieFolder)}";
+        AnsiConsole.Write(Widgets.Card(
+            new Rows(new Markup(where), new Text(""), list, new Text(""), new Markup($"[bold]{Markup.Escape(string.Join(" ", facts))}[/]")),
+            header, color));
+
         if (failed)
             Ui.Info($"MakeMKV's output for each title is in {runLog.Directory}");
         if (failed || stopped || tally.Titles.Any(tally.WasSkipped))
             Ui.Info("Run the app again to rip what's missing: titles already saved are unticked automatically.");
+    }
+
+    /// <summary>The size of the files saved, read from the files themselves (leaving languages out makes them smaller than the disc says).</summary>
+    private static long SavedBytes(RipTally tally)
+    {
+        long bytes = 0;
+        foreach (var path in tally.Outcomes.Where(o => o.Kind != RipOutcomeKind.Failed).Select(o => o.Path).OfType<string>())
+        {
+            try
+            {
+                bytes += new FileInfo(path).Length;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // A share that dropped after the rip: the size is just left out.
+            }
+        }
+
+        return bytes;
     }
 }

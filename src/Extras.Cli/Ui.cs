@@ -79,6 +79,26 @@ internal static class Ui
         AnsiConsole.Write(Widgets.Card(new Rows(lines), $"[{Theme.Bad} bold]✗[/] [bold]Problem[/]", Theme.Bad));
     }
 
+    /// <summary>
+    /// A find worth showing off, in a green panel: e.g. the film TheDiscDB knows this disc as, with
+    /// the release under it and what it names.
+    /// </summary>
+    public static void Found(string header, string title, string detail, string summary) =>
+        AnsiConsole.Write(Widgets.Card(
+            new Rows(
+                new Markup($"[bold]{Markup.Escape(title)}[/]"),
+                new Markup(Markup.Escape(detail)),
+                new Text(""),
+                new Markup(Markup.Escape(summary))),
+            $"[{Theme.Ok} bold]✓[/] [bold]{Markup.Escape(header)}[/]", Theme.Ok));
+
+    /// <summary>
+    /// An indented line of markup that wraps under itself, for instructions like "Press Enter to
+    /// continue, F to …" (use <see cref="Key"/> for the keys).
+    /// </summary>
+    public static void Keys(string markup) =>
+        AnsiConsole.Write(new Padder(new Markup(markup), new Padding(2, 0, 0, 0)));
+
     /// <summary>A key cap in a markup line: $"Press {Ui.Key("Enter")} to continue".</summary>
     public static string Key(string key) => Theme.Key(key);
 

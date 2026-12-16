@@ -103,7 +103,7 @@ internal static class Widgets
     /// <summary>A rounded panel with <paramref name="headerMarkup"/> on its top edge, in <paramref name="borderColor"/>, at most <see cref="MaxWidth"/> wide.</summary>
     public static IRenderable Card(IRenderable content, string headerMarkup, string borderColor) =>
         new AtMost(new Panel(content)
-            .Header($" {headerMarkup} ")
+            .Header(headerMarkup)
             .Border(BoxBorder.Rounded)
             .BorderStyle(Style.Parse(borderColor))
             .Padding(1, 0, 1, 0), MaxWidth);

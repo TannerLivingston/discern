@@ -34,8 +34,8 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         var makeMkvPath = MakeMkvLocator.Find(settings.MakeMkvPath);
         if (makeMkvPath is null)
         {
-            Ui.Error("Can't find MakeMKV. Install it from makemkv.com, then run this again.");
-            Ui.Info($"If it's installed somewhere unusual, set \"MakeMkvPath\" in {settingsStore.FilePath}.");
+            Ui.Problem("Can't find MakeMKV. Install it from makemkv.com, then run this again.",
+                $"If it's installed somewhere unusual, set \"MakeMkvPath\" in {settingsStore.FilePath}.");
             return 1;
         }
 
@@ -137,7 +137,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
     public string? ChooseLibrary(AppSettings settings)
     {
         updates.ShowNotice();
-        Ui.Step("Your library");
+        Ui.Step("Your library", Ui.Stage.Library);
 
         // Settings from before media servers could be chosen have none yet, so they're asked once too.
         if (settings.MediaServer is null)
@@ -170,12 +170,13 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
                 continue;
             }
 
-            AnsiConsole.MarkupLine($"[green]✓[/] Saving under [bold]{Markup.Escape(current)}[/]");
-            AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(MediaServerText(settings))}");
-            AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(PreferredLanguagesText(settings))}");
-            AnsiConsole.MarkupLine("  Press [bold]Enter[/] to continue, [bold]F[/] to change library folder, [bold]S[/] to change media server, or [bold]L[/] to choose languages.");
+            Ui.SuccessMarkup($"Saving under {Theme.PathMarkup(current)}");
+            Ui.Success(MediaServerText(settings));
+            Ui.Success(PreferredLanguagesText(settings));
+            AnsiConsole.WriteLine();
+            Ui.Keys($"Press {Ui.Key("Enter")} to continue, {Ui.Key("F")} to change library folder, {Ui.Key("S")} to change media server, or {Ui.Key("L")} to choose languages.");
             if (updates.CanInstall)
-                AnsiConsole.MarkupLine($"  Or press [bold]U[/] to update to Discern {Markup.Escape(updates.Available!.Version)}.");
+                Ui.Keys($"Or press {Ui.Key("U")} to update to Discern {Markup.Escape(updates.Available!.Version)}.");
 
             switch (Ui.WaitForEnterOrAny(updates.CanInstall ? [ConsoleKey.F, ConsoleKey.S, ConsoleKey.L, ConsoleKey.U] : [ConsoleKey.F, ConsoleKey.S, ConsoleKey.L]))
             {

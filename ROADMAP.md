@@ -56,47 +56,15 @@ user typing names), and the user confirms every name before ripping. That's exac
 TheDiscDB is missing for that disc.
 
 **Built so far (2026-12-15): a pointer to the site.** After ripping a disc TheDiscDB said it
-doesn't have, if at least one title is saved, Discern asks once: "Open TheDiscDB in your browser?"
-(Open it, Not now, or Don't ask again, which sets `OfferTheDiscDbContributions` to false). It says
-what the site needs (a GitHub account, the disc's case, the disc left in the drive) and opens
-thediscdb.com/contribute. The site does the rest; nothing is sent from Discern.
+doesn't have, Discern asks once whether to open thediscdb.com/contribute, where the site reads the
+disc in the browser and walks the user through adding it. Nothing is sent from Discern.
 
-**Set aside until about March 2027.** A fuller version was built and set aside the same day. It
-listed each confirmed title with TheDiscDB's type and a readable name to identify it by on the
-site, showed the site's steps, and could save MakeMKV's log with the drive's name and the
-computer's paths taken out. Helping much more than opening the page depends on TheDiscDB, so it
-waits for the questions below.
-
-**How TheDiscDB takes contributions** (from its source, `TheDiscDb/web`, and its live site, 2026-12-15):
-
-- Disc-first, on the website. "Select a disc to get started" reads the disc in the browser
-  (Chrome and Edge directly, Safari and Firefox by picking the disc's folder), reading only the
-  files that describe its layout, and checks its fingerprint against the database. Then: find the
-  film on TMDB, sign in, fill in the release (UPC, release date and front cover are required),
-  name each title on "Identify Disc Items", add any other discs, and submit for review. The
-  new-release flow doesn't use a MakeMKV log.
-- **Signing in needs a GitHub account:** it's the live site's only sign-in. TheDiscDB's code also
-  supports Google and Microsoft sign-in, switched off. This is the biggest hurdle for most of
-  Discern's users.
-- Titles are named one at a time in a dialog, with no import. Nothing on the site can be filled
-  in from a link except the film search (`/contribute/movie?q=`), which skips the disc-first start.
-- **No API a third-party app can use on its own.** The contribution API needs the signed-in
-  browser session, and only TheDiscDB's admins issue API keys. The Engram app has its own route:
-  it sends the disc's data to `/api/engram`, and the user finishes at
-  `/contribute/engram/<release id>` with the titles already identified. But that route carries
-  each title's type, not its name, it's Engram's, and it's marked as due for API keys.
-- TheDiscDB's own audit (2026-10-30) found its browser scan lists about 97% of the titles that
-  contributors marked worth keeping in MakeMKV's logs, so a title Discern ripped may now and then
-  be missing from the identify page or look different there.
-
-**When we come back to it:**
-
-- Ask TheDiscDB's maintainers (`web@thediscdb.com`) whether app-assisted contributions are
-  welcome; whether they'd turn on the Google and Microsoft sign-in their code already has; and
-  whether Discern could use a route like Engram's with a name per title (or have an API key, or a
-  way to paste a list into the identify page). With that, Discern could send the confirmed names,
-  only with the user's say-so, and open a link to a contribution ready to review and submit.
-- Try the disc-first flow on a real disc TheDiscDB doesn't have.
+**Set aside until about March 2027.** Doing more depends on TheDiscDB: its only sign-in is GitHub,
+and it has no API a third-party app can use on its own. A fuller version (the confirmed names
+listed with TheDiscDB's types, to identify the titles by on the site) was built and set aside.
+How TheDiscDB takes contributions, the fuller version's rules, the questions for TheDiscDB's
+maintainers and what to do when picking this up again are all in
+[docs/thediscdb-contributions.md](docs/thediscdb-contributions.md).
 
 ## Install with Homebrew and winget
 

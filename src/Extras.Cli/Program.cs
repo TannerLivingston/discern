@@ -10,6 +10,7 @@ using Extras.Core.Updates;
 using Spectre.Console;
 
 Console.OutputEncoding = Encoding.UTF8;
+Theme.Configure(AnsiConsole.Console);
 
 // The release version, e.g. "0.2.0" or "0.2.0-beta.1", without the "+<commit>" the build adds.
 var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()

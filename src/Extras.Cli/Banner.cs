@@ -48,13 +48,7 @@ internal static class Banner
     };
 
     /// <summary>The gradient across the wordmark, left to right.</summary>
-    private static readonly Color[] Gradient =
-    [
-        new(125, 211, 252), // sky
-        new(129, 140, 248), // indigo
-        new(192, 132, 252), // violet
-        new(244, 114, 182), // pink
-    ];
+    private static Color[] Gradient => Theme.Gradient;
 
     /// <summary>The disc's sheen, going round it: like light on the data side of a real disc.</summary>
     private static readonly Color[] Sheen =
@@ -82,7 +76,9 @@ internal static class Banner
         var wordmark = Wordmark(word);
         var under = new string(' ', Indent.Length + DiscRows * 2 + Gap.Length);
         var profile = AnsiConsole.Profile;
-        if (!profile.Capabilities.Unicode || profile.Width < under.Length + wordmark[0].Length + 2)
+        // The classic Windows console can't show symbols like ✓, but every console font has these blocks and lines.
+        var blocks = profile.Capabilities.Unicode || Theme.ClassicWindowsConsole;
+        if (!blocks || profile.Width < under.Length + wordmark[0].Length + 2)
         {
             ShowCompact(version, name, profile.Capabilities.Unicode);
             return;
@@ -94,8 +90,8 @@ internal static class Banner
             AnsiConsole.MarkupLine(Indent + disc[row] + Gap + Painted(wordmark[row]));
 
         AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine($"{under}[bold]{Markup.Escape(name)}[/] [grey]v{Markup.Escape(version)}[/]");
-        AnsiConsole.MarkupLine($"{under}[grey]{Markup.Escape(tagline)}[/]");
+        AnsiConsole.MarkupLine($"{under}[bold]{Markup.Escape(name)}[/] [{Theme.Muted}]v{Markup.Escape(version)}[/]");
+        AnsiConsole.MarkupLine($"{under}[{Theme.Muted}]{Markup.Escape(tagline)}[/]");
     }
 
     /// <summary>The six rows of <paramref name="word"/> in block capitals; letters it can't draw are left out.</summary>
@@ -113,7 +109,7 @@ internal static class Banner
             painted.Append(name[i] == ' ' ? " " : $"[bold {Hex(Along(Gradient, i / (double)(name.Length - 1)))}]{name[i]}[/]");
 
         AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine($"{(unicode ? "[#cbd5e1]◉[/]" : "(o)")} {painted} [grey]v{Markup.Escape(version)}[/]");
+        AnsiConsole.MarkupLine($"{(unicode ? "[#cbd5e1]◉[/]" : "(o)")} {painted} [{Theme.Muted}]v{Markup.Escape(version)}[/]");
     }
 
     /// <summary>
@@ -190,16 +186,7 @@ internal static class Banner
     }
 
     /// <summary>The colour at <paramref name="position"/> (0 to 1) along evenly spaced stops.</summary>
-    private static Color Along(Color[] stops, double position)
-    {
-        var scaled = Math.Clamp(position, 0, 1) * (stops.Length - 1);
-        var index = Math.Min((int)scaled, stops.Length - 2);
-        var t = scaled - index;
-        var (from, to) = (stops[index], stops[index + 1]);
-        return new Color(Mix(from.R, to.R, t), Mix(from.G, to.G, t), Mix(from.B, to.B, t));
-
-        static byte Mix(byte a, byte b, double t) => (byte)Math.Round(a + (b - a) * t);
-    }
+    private static Color Along(Color[] stops, double position) => Theme.Along(stops, position);
 
     private static Color Shade(Color color, double brightness) =>
         new((byte)(color.R * brightness), (byte)(color.G * brightness), (byte)(color.B * brightness));

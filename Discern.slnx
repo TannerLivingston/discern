@@ -4,6 +4,7 @@
     <Project Path="src/Extras.Core/Extras.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Extras.Cli.Tests/Extras.Cli.Tests.csproj" />
     <Project Path="tests/Extras.Core.Tests/Extras.Core.Tests.csproj" />
   </Folder>
 </Solution>

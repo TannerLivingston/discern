@@ -37,7 +37,8 @@ public sealed class RipSession(MakeMkvClient makeMkv, int driveIndex, Func<strin
     /// <summary>
     /// Rips <paramref name="title"/> and saves it at <paramref name="path"/>. Cancelling stops
     /// MakeMKV and throws <see cref="OperationCanceledException"/>; the partial file stays in
-    /// staging, which the writer removes when it's disposed.
+    /// staging, which the writer removes when it's disposed. A failed rip's file is deleted
+    /// straight away, so trying the title again has the room. Each try rips into a new folder.
     /// </summary>
     public async Task<RipOutcome> RipAsync(
         LibraryWriter writer,
@@ -47,8 +48,34 @@ public sealed class RipSession(MakeMkvClient makeMkv, int driveIndex, Func<strin
         IProgress<RipProgress>? progress,
         CancellationToken cancellationToken)
     {
+        string? folder = null;
+        RipOutcome outcome;
+        try
+        {
+            folder = writer.NewTitleFolder(title.Title.Index);
+            outcome = await RipIntoAsync(writer, folder, title, path, replaceFilm, progress, cancellationToken);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // E.g. the NAS share dropped, so the title's folder couldn't be made or read back.
+            outcome = Failed(title, $"Couldn't save to {writer.MovieFolder}. If it's on your NAS, check it's still connected.");
+        }
+
+        if (outcome.Kind == RipOutcomeKind.Failed && folder is not null)
+            writer.ClearTitleFolder(folder);
+        return outcome;
+    }
+
+    private async Task<RipOutcome> RipIntoAsync(
+        LibraryWriter writer,
+        string folder,
+        PlannedTitle title,
+        string path,
+        bool replaceFilm,
+        IProgress<RipProgress>? progress,
+        CancellationToken cancellationToken)
+    {
         var index = title.Title.Index;
-        var folder = writer.NewTitleFolder(index);
         var run = await makeMkv.RipTitleAsync(driveIndex, index, folder, progress, cancellationToken, Languages.SelectionRuleFor(title.Title));
         LastOutput = run.Output;
 

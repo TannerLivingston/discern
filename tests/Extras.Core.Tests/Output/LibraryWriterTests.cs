@@ -328,6 +328,24 @@ public class LibraryWriterTests : IDisposable
     }
 
     [Fact]
+    public void Clearing_a_failed_titles_folder_deletes_only_its_files_and_a_retry_gets_a_new_folder()
+    {
+        using var writer = LibraryWriter.Start(_movie);
+        var placed = writer.PlaceAvoidingClash(Rip(writer, 5, "extra"), InMovie("featurettes", "Trailer.mkv"));
+        var partial = Rip(writer, 6, "half a rip");
+        var failedFolder = Path.GetDirectoryName(partial)!;
+
+        writer.ClearTitleFolder(failedFolder);
+        var retry = writer.NewTitleFolder(6);
+
+        Assert.False(File.Exists(partial));
+        Assert.True(File.Exists(placed));
+        Assert.NotEqual(failedFolder, retry);
+        Assert.Throws<LibraryWriteException>(() => writer.ClearTitleFolder(InMovie("featurettes")));
+        Assert.True(File.Exists(placed));
+    }
+
+    [Fact]
     public void Cleanup_leaves_other_runs_alone()
     {
         var other = InMovie(LibraryWriter.StagingFolderName, "20261201-120000-dead", "title-3", "B1_t03.mkv");

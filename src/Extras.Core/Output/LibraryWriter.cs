@@ -219,6 +219,30 @@ public sealed partial class LibraryWriter : IDisposable
     }
 
     /// <summary>
+    /// Deletes what a failed rip left in one of this run's title folders, so a partial file doesn't
+    /// take up room a retry needs. The folder itself stays, so a retry still gets a new one. Never
+    /// throws for files it can't delete (e.g. the NAS has dropped): <see cref="Dispose"/> tries
+    /// them again.
+    /// </summary>
+    public void ClearTitleFolder(string titleFolder)
+    {
+        lock (_gate)
+        {
+            if (_closed)
+                return;
+
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(OwnTitleFolder(titleFolder)))
+                    File.Delete(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
     /// Removes this run's staging: the files left in its title folders (partial or skipped rips),
     /// then each folder if it's empty. Placed files are untouched, and so is any file set aside in
     /// <c>replaced</c>. Other runs' staging folders are left alone. Never throws. Safe to call from

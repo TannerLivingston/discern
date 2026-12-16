@@ -40,7 +40,7 @@ if (!AnsiConsole.Profile.Capabilities.Interactive)
 }
 
 Shutdown.Install();
-if (command is null)
+if (command is null or "--rename")
     updates.StartCheck(settingsStore.Load().CheckForUpdates);
 
 using var theDiscDb = new TheDiscDbClient(AppPaths.CacheDirectory);
@@ -54,6 +54,9 @@ switch (command)
 {
     case null:
         return await flow.RunAsync(CancellationToken.None);
+
+    case "--rename":
+        return await flow.RunAsync(CancellationToken.None, rename: true);
 
     case "--library":
         return flow.SwitchLibrary(settingsStore.Load()) is null ? 1 : 0;
@@ -90,6 +93,8 @@ void PrintHelp()
                                      F switches library folder, e.g. Movies or TV Shows,
                                      S changes media server, and L chooses the languages
                                      to keep)
+          discern --rename           Name and file MKVs you've already ripped with the
+                                     MakeMKV app (R at the start does the same)
           discern --library          Switch library folder without starting
           discern --server           Change media server without starting
           discern --update           Update Discern to the latest release

@@ -107,6 +107,12 @@ public sealed class RipPlan
     /// <summary>Which audio and subtitle languages to keep.</summary>
     public TrackLanguages Languages { get; set; } = TrackLanguages.All;
 
+    /// <summary>
+    /// True when the titles are files ripped earlier (e.g. with the MakeMKV app), to be moved and
+    /// renamed into the library rather than ripped from a disc.
+    /// </summary>
+    public bool FromFiles { get; set; }
+
     /// <summary>Set when the user chose to replace a film already in the folder.</summary>
     public bool ReplaceExistingFilm { get; set; }
 

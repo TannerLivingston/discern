@@ -94,7 +94,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             film = chosen.Film;
         }
 
-        var plan = RipPlan.Create(match, Path.Combine(library, FileNamer.MovieFolderName(film!)));
+        var plan = RipPlan.Create(match, Path.Combine(library, FileNamer.MovieFolderName(film!)), settings.MediaServerProfile);
         plan.Languages = settings.TrackLanguages;
         ReportAlreadySaved(plan, plan.UntickAlreadySaved());
 
@@ -128,15 +128,20 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
     private static readonly DvdRelease BackToSearch = new("Back to the film search", [], []);
 
     /// <summary>
-    /// Shows the library folder in use and the languages kept, with Enter to continue, F to switch
-    /// folder (e.g. from Movies to TV Shows) or L to choose languages, and U to update Discern when
-    /// a newer release is out. Asks for a folder on the first run. Checks it's reachable each run,
+    /// Shows the library folder in use, the media server it's for and the languages kept, with
+    /// Enter to continue, F to switch folder (e.g. from Movies to TV Shows), S to change media
+    /// server or L to choose languages, and U to update Discern when a newer release is out. Asks
+    /// for the media server and a folder on the first run. Checks the folder's reachable each run,
     /// since a NAS share may not be connected.
     /// </summary>
     public string? ChooseLibrary(AppSettings settings)
     {
         updates.ShowNotice();
-        Ui.Step("Library folder and languages");
+        Ui.Step("Your library");
+
+        // Settings from before media servers could be chosen have none yet, so they're asked once too.
+        if (settings.MediaServer is null)
+            ChooseMediaServer(settings);
 
         while (true)
         {
@@ -166,15 +171,19 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             }
 
             AnsiConsole.MarkupLine($"[green]✓[/] Saving under [bold]{Markup.Escape(current)}[/]");
+            AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(MediaServerText(settings))}");
             AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(PreferredLanguagesText(settings))}");
-            AnsiConsole.MarkupLine("  Press [bold]Enter[/] to continue, [bold]F[/] to change library folder, or [bold]L[/] to choose languages.");
+            AnsiConsole.MarkupLine("  Press [bold]Enter[/] to continue, [bold]F[/] to change library folder, [bold]S[/] to change media server, or [bold]L[/] to choose languages.");
             if (updates.CanInstall)
                 AnsiConsole.MarkupLine($"  Or press [bold]U[/] to update to Discern {Markup.Escape(updates.Available!.Version)}.");
 
-            switch (Ui.WaitForEnterOrAny(updates.CanInstall ? [ConsoleKey.F, ConsoleKey.L, ConsoleKey.U] : [ConsoleKey.F, ConsoleKey.L]))
+            switch (Ui.WaitForEnterOrAny(updates.CanInstall ? [ConsoleKey.F, ConsoleKey.S, ConsoleKey.L, ConsoleKey.U] : [ConsoleKey.F, ConsoleKey.S, ConsoleKey.L]))
             {
                 case null:
                     return current;
+                case ConsoleKey.S:
+                    ChooseMediaServer(settings);
+                    break;
                 case ConsoleKey.L:
                     ChoosePreferredLanguages(settings);
                     break;

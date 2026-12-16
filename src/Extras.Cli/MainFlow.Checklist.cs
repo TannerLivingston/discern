@@ -229,17 +229,19 @@ internal sealed partial class MainFlow
         if (title is null)
             return;
 
+        // Kodi keeps every extra in one folder, so there's no folder to pick.
+        var kinds = plan.Profile.Kinds;
         var actions = new List<Ui.Choice<string>> { new(title.Ticked ? "Don't rip it" : "Rip it", "toggle") };
         if (title.Role != PlannedRole.Film)
             actions.Add(new("Rename it…", "rename"));
-        if (title.Role == PlannedRole.Extra)
+        if (title.Role == PlannedRole.Extra && kinds.Count > 1)
             actions.Add(new("Move it to another folder…", "folder"));
         if (title.Role != PlannedRole.Film)
             actions.Add(new("This is the film", "film"));
         if (title.Role != PlannedRole.Version)
             actions.Add(new("This is another cut of the film…", "version"));
         if (title.Role != PlannedRole.Extra)
-            actions.Add(new("This is an extra…", "folder"));
+            actions.Add(kinds.Count > 1 ? new("This is an extra…", "folder") : new("This is an extra", "folder"));
         actions.Add(new("← Back", null));
 
         switch (Ui.Menu($"Title {title.Title.Index} ({Durations.Format(title.Title.Duration)}):", actions))
@@ -260,17 +262,19 @@ internal sealed partial class MainFlow
                 break;
 
             case "folder":
-                var kind = Ui.Menu("Which Jellyfin folder?", JellyfinLayout.AllKinds.Select(k => new Ui.Choice<ExtraKind>(JellyfinLayout.FolderName(k), k)));
+                var kind = kinds.Count > 1
+                    ? Ui.Menu("Which folder?", kinds.Select(k => new Ui.Choice<ExtraKind>(plan.Profile.ExtrasFolder(k), k)))
+                    : title.Kind;
                 plan.MakeExtra(title, kind);
                 break;
 
             case "film":
                 plan.MakeFilm(title);
-                Ui.Info("The film's file is named after its folder, as Jellyfin expects.");
+                Ui.Info($"The film's file is named after its folder, as {plan.Profile.Name} expects.");
                 break;
 
             case "version":
-                Ui.Info("Jellyfin shows cuts of a film as versions you can pick between, e.g. \"Theatrical Cut\" and \"Extended Cut\".");
+                Ui.Info(plan.Profile.CutsNote);
                 var label = AnsiConsole.Prompt(new TextPrompt<string>("Label for this cut:").DefaultValue(title.Title.Resolution ?? "Extended Cut"));
                 var safeLabel = FileNamer.ToSafeName(label);
                 if (safeLabel.Length > 0)
@@ -303,7 +307,7 @@ internal sealed partial class MainFlow
                     return;
 
                 case "rename":
-                    Ui.Info("The film's file is named after its folder, so Jellyfin finds it: \"Title (Year)\".");
+                    Ui.Info($"The film's file is named after its folder, so {plan.Profile.Name} finds it: \"Title (Year)\".");
                     var parent = Path.GetDirectoryName(plan.MovieFolder) ?? plan.MovieFolder;
                     var typed = AnsiConsole.Prompt(new TextPrompt<string>("Folder name:").DefaultValue(Path.GetFileName(plan.MovieFolder)));
                     var safeName = FileNamer.ToSafeName(typed);
@@ -342,7 +346,7 @@ internal sealed partial class MainFlow
         Ui.Warning($"{file} is already in {plan.MovieFolder}.");
         switch (Ui.Menu("What should happen to this disc's copy?", [
                     new Ui.Choice<string>("Don't rip the film; keep the one that's there", "skip"),
-                    new Ui.Choice<string>($"Keep both: save this one as \"{Path.GetFileNameWithoutExtension(file)} - {label}.mkv\" (Jellyfin shows them as versions)", "both"),
+                    new Ui.Choice<string>($"Keep both: save this one as \"{plan.Profile.VersionName(Path.GetFileNameWithoutExtension(file), label)}.mkv\" ({plan.Profile.KeepBothNote})", "both"),
                     new Ui.Choice<string>("Replace the one that's there", "replace"),
                     new Ui.Choice<string>("← Back to the list", null),
                 ]))
@@ -378,9 +382,10 @@ internal sealed partial class MainFlow
         var tree = new Tree($"[bold]{Markup.Escape(Path.GetFileName(plan.MovieFolder))}/[/]").Guide(TreeGuide.Line);
         foreach (var title in ticked.Where(t => t.Role != PlannedRole.Extra))
             tree.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey]{Durations.Format(title.Title.Duration)}[/]");
-        foreach (var folder in ticked.Where(t => t.Role == PlannedRole.Extra).GroupBy(t => t.Kind).OrderBy(g => JellyfinLayout.FolderName(g.Key)))
+        // Two kinds can share a folder (Kodi keeps every extra in Extras).
+        foreach (var folder in ticked.Where(t => t.Role == PlannedRole.Extra).GroupBy(t => plan.Profile.ExtrasFolder(t.Kind)).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var node = tree.AddNode($"{Markup.Escape(JellyfinLayout.FolderName(folder.Key))}/");
+            var node = tree.AddNode($"{Markup.Escape(folder.Key)}/");
             foreach (var title in folder)
                 node.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey]{Durations.Format(title.Title.Duration)}[/]");
         }

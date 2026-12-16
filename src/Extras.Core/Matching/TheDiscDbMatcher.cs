@@ -174,8 +174,8 @@ public static class TheDiscDbMatcher
     }
 
     /// <summary>
-    /// The Jellyfin folder for a TheDiscDB type, when the type says. Null for a plain "Extra" (and
-    /// "Music"), whose folder is worked out from its name.
+    /// The kind of extra for a TheDiscDB type, when the type says. Null for a plain "Extra" (and
+    /// "Music"), whose kind is worked out from its name.
     /// </summary>
     internal static ExtraKind? KindFor(string itemType)
     {

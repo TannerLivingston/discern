@@ -48,7 +48,7 @@ internal sealed partial class MainFlow
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var whileRipping = Shutdown.WhileRipping(writer, stop.Cancel);
 
-        var session = new RipSession(makeMkv, drive.Index) { Languages = plan.Languages };
+        var session = new RipSession(makeMkv, drive.Index) { Languages = plan.Languages, Profile = plan.Profile };
         try
         {
             // Questions can't be asked while the progress bars are showing, so they come between

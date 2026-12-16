@@ -50,4 +50,18 @@ public sealed class PlexProfile : MediaServerProfile
         ExtraKind.Other => "Other",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
+
+    /// <summary>
+    /// "ShowName (2001) - s01e01 - Optional_Info.ext", from Plex's "Naming and organizing your TV
+    /// show files" article, whose example is "Band of Brothers (2001) - s01e01 - Currahee.mkv".
+    /// Two episodes in one file are "s02e18-e19". Plex reads the notation in either case.
+    /// </summary>
+    public override string EpisodeName(string showFolderName, EpisodeNumber number, string? title) =>
+        string.IsNullOrWhiteSpace(title)
+            ? $"{showFolderName} - {EpisodeCode(number)}"
+            : $"{showFolderName} - {EpisodeCode(number)} - {title}";
+
+    // Plex's "Local Files for TV Show Trailers and Extras" article puts a show's extras folders in
+    // the show's folder. Plex Web, the desktop app, Apple TV and Android TV don't show season
+    // extras (the article's own table), so a TV disc's extras always go with the show.
 }

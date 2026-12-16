@@ -24,6 +24,8 @@ public partial class FileWriteRulesTests
         ["src/Extras.Core/DvdCompare/DvdCompareClient.cs"] = ["File.WriteAllTextAsync"],
         // TheDiscDB's answers for discs it knows, in the app's own cache folder.
         ["src/Extras.Core/TheDiscDb/TheDiscDbClient.cs"] = ["File.WriteAllTextAsync"],
+        // TVmaze's answers (show searches, seasons, episodes), in the app's own cache folder.
+        ["src/Extras.Core/TvMaze/TvMazeClient.cs"] = ["File.WriteAllTextAsync"],
         // makemkvcon's output, saved as .txt logs in the app's own cache folder; old logs are pruned there.
         ["src/Extras.Core/Diagnostics/RunLog.cs"] = ["File.WriteAllLines", "File.Delete"],
         // The MakeMKV profile carrying the chosen languages' selection rule, in the app's own cache folder.

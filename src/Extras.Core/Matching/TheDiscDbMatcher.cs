@@ -237,7 +237,7 @@ public static class TheDiscDbMatcher
     private static string Simplify(string text) =>
         new string(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
-    private static ListedExtra ToExtra(KnownTitle entry)
+    internal static ListedExtra ToExtra(KnownTitle entry)
     {
         var name = entry.Name.Length > 0 ? entry.Name : Fallback(entry);
         if (entry.ItemType.Equals(KnownTitle.EpisodeType, StringComparison.OrdinalIgnoreCase) && entry.Episode is not null)

@@ -9,9 +9,10 @@ internal sealed partial class MainFlow
     /// <summary>
     /// What the TheDiscDB lookup found. <paramref name="Known"/>: the disc's entry, when it's found
     /// and the user wants its names. <paramref name="NotInTheDiscDb"/>: TheDiscDB answered that it
-    /// doesn't have the disc, so the user could add it there after the rip.
+    /// doesn't have the disc, so the user could add it there after the rip. <paramref name="IsSeries"/>:
+    /// TheDiscDB has the disc as a TV series, but the user chose to find the show on TVmaze instead.
     /// </summary>
-    private sealed record DiscLookup(KnownDisc? Known, bool NotInTheDiscDb);
+    private sealed record DiscLookup(KnownDisc? Known, bool NotInTheDiscDb, bool IsSeries = false);
 
     private static readonly DiscLookup NothingFound = new(null, false);
 
@@ -20,15 +21,17 @@ internal sealed partial class MainFlow
     /// every title with nothing to search for. Without a usable entry, the film is found on
     /// dvdcompare instead.
     /// </summary>
-    private async Task<DiscLookup> LookUpDiscAsync(OpticalDrive drive, CancellationToken cancellationToken)
+    /// <param name="tvLibrary">The library holds TV shows, so without an entry the show is found on TVmaze.</param>
+    private async Task<DiscLookup> LookUpDiscAsync(OpticalDrive drive, CancellationToken cancellationToken, bool tvLibrary = false)
     {
+        var otherwise = tvLibrary ? "find the show on TVmaze" : "find the film on dvdcompare.net";
         Ui.Step("Look the disc up on TheDiscDB", Ui.Stage.Names);
 
         var fingerprint = await Ui.Status().StartAsync(
             "Reading the disc's fingerprint…", _ => ReadFingerprintAsync(drive, cancellationToken));
         if (fingerprint is null)
         {
-            Ui.Info("Couldn't read the disc's files to look it up, so you'll find the film on dvdcompare.net instead.");
+            Ui.Info($"Couldn't read the disc's files to look it up, so you'll {otherwise} instead.");
             return NothingFound;
         }
 
@@ -40,13 +43,13 @@ internal sealed partial class MainFlow
         }
         catch (TheDiscDbException e)
         {
-            Ui.Warning($"{e.Message} You'll find the film on dvdcompare.net instead.");
+            Ui.Warning($"{e.Message} You'll {otherwise} instead.");
             return NothingFound;
         }
 
         if (found.Count == 0)
         {
-            Ui.Info("This disc isn't in TheDiscDB yet, so you'll find the film on dvdcompare.net instead.");
+            Ui.Info($"This disc isn't in TheDiscDB yet, so you'll {otherwise} instead.");
             return new DiscLookup(null, NotInTheDiscDb: true);
         }
 
@@ -55,11 +58,19 @@ internal sealed partial class MainFlow
             : Ui.Menu("TheDiscDB lists this disc more than once. Which is yours?",
                 found.Select(d => new Ui.Choice<KnownDisc>($"{d.Film.DisplayName} · {d.Describe}", d)))!;
 
+        if (known.IsSeries)
+        {
+            var episodes = known.Titles.Count(t => t.ItemType.Equals(KnownTitle.EpisodeType, StringComparison.OrdinalIgnoreCase));
+            var others = known.Titles.Count(t => t.IsNamed) - episodes;
+            Ui.Found("Found on TheDiscDB", known.Film.DisplayName, known.Describe,
+                $"TheDiscDB lists this as a TV series, and names {episodes} episode{(episodes == 1 ? "" : "s")} and {others} extra{(others == 1 ? "" : "s")} on this disc.");
+            Ui.Keys($"Press {Ui.Key("Enter")} to use its names, or {Ui.Key("T")} to find the show on TVmaze instead.");
+            return Ui.WaitForEnterOr(ConsoleKey.T) ? new DiscLookup(null, NotInTheDiscDb: false, IsSeries: true) : new DiscLookup(known, NotInTheDiscDb: false);
+        }
+
         var extras = known.Titles.Count(t => t.IsNamed && !t.IsMainMovie);
         var film = known.Titles.Any(t => t.IsMainMovie) ? "the film and " : "";
         Ui.Found("Found on TheDiscDB", known.Film.DisplayName, known.Describe, $"TheDiscDB names {film}{extras} extra{(extras == 1 ? "" : "s")} on this disc.");
-        if (known.IsSeries)
-            Ui.Warning("TheDiscDB lists this as a TV series. For now the app lays discs out as films, so episodes are saved as extras.");
 
         Ui.Keys($"Press {Ui.Key("Enter")} to use its names, or {Ui.Key("D")} to find the film on dvdcompare.net instead.");
         return Ui.WaitForEnterOr(ConsoleKey.D) ? NothingFound : new DiscLookup(known, NotInTheDiscDb: false);

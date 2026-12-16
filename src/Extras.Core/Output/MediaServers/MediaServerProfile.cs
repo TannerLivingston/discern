@@ -15,10 +15,9 @@ public enum MediaServer
 /// and <see cref="LibraryWriter"/>'s rules are the same for all of them.
 /// <para>
 /// Films are laid out by <see cref="MovieLayout"/>, which asks the film and extras rules below.
-/// A TV layout would add its rules here too (a season's folder, an episode's file name such as
-/// "Show (2020) S01E01", where specials go), with an <c>EpisodeLayout</c> beside
-/// <see cref="MovieLayout"/> asking them in the same way, and the extras rules reused for a
-/// show's or a season's extras.
+/// TV shows are laid out by <see cref="EpisodeLayout"/>, which asks the TV rules (a season's
+/// folder, an episode's file name such as "Show (2020) S01E01", whether a season can hold extras)
+/// and reuses the extras rules for a show's or a season's extras.
 /// </para>
 /// The rules, and where each was found, are written down in docs/media-servers.md.
 /// </summary>
@@ -96,4 +95,36 @@ public abstract class MediaServerProfile
     /// file name suffix instead of a folder would override this.
     /// </summary>
     public virtual string ExtraPath(string name, ExtraKind kind) => Path.Combine(ExtrasFolder(kind), name);
+
+    // ---- TV shows ----
+    // A show is laid out by EpisodeLayout: "Show (Year)/Season 01/<episode>.mkv", with the disc's
+    // extras in the same extras folders as a film's, inside the show's folder or a season's.
+
+    /// <summary>
+    /// A season's folder, inside the show's: "Season 01". Season 0 holds specials ("Season 00"),
+    /// which every supported server reads as specials.
+    /// </summary>
+    public virtual string SeasonFolder(int season) => $"Season {season:00}";
+
+    /// <summary>"S01E03", or "S01E03-E04" for one file holding two episodes.</summary>
+    public virtual string EpisodeCode(EpisodeNumber number) => number.Code;
+
+    /// <summary>
+    /// An episode's file name, without the extension: "Show (2005) S01E03 Pilot", or
+    /// "Show (2005) S01E03" when the episode's title isn't known.
+    /// </summary>
+    public virtual string EpisodeName(string showFolderName, EpisodeNumber number, string? title) =>
+        string.IsNullOrWhiteSpace(title)
+            ? $"{showFolderName} {EpisodeCode(number)}"
+            : $"{showFolderName} {EpisodeCode(number)} {title}";
+
+    /// <summary>
+    /// Whether a season's folder can hold extras of its own, shown with that season. When a TV
+    /// disc's episodes all belong to one season, its extras go there; otherwise, and on servers
+    /// without season extras, they go in the show's folder.
+    /// </summary>
+    public virtual bool SeasonExtras => false;
+
+    /// <summary>One plain sentence about a TV show's extras on this server, when there's something to know.</summary>
+    public virtual string? TvExtrasNote => null;
 }

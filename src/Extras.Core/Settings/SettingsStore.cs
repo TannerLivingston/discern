@@ -6,7 +6,7 @@ using Extras.Core.Output.MediaServers;
 
 namespace Extras.Core.Settings;
 
-public sealed class AppSettings
+public sealed partial class AppSettings
 {
     /// <summary>How many library folders to remember.</summary>
     public const int MaxRecentLibraries = 5;

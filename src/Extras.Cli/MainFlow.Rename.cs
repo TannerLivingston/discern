@@ -207,7 +207,7 @@ internal sealed partial class MainFlow
         Ui.Success($"{known.Film.DisplayName} · {known.Describe}");
         Ui.Info($"These files line up with that disc's titles by length and size, so TheDiscDB names {named} of the {files.Files.Count} files"
                 + (match.Titles.Any(t => t.Role == TitleRole.Film) ? ", the film included." : "."));
-        AnsiConsole.MarkupLine("  Press [bold]Enter[/] to use its names, or [bold]D[/] to find the film on dvdcompare.net instead.");
+        Ui.Keys($"Press {Ui.Key("Enter")} to use its names, or {Ui.Key("D")} to find the film on dvdcompare.net instead.");
         return Ui.WaitForEnterOr(ConsoleKey.D) ? new FilesLookup(null, null, true) : new FilesLookup(known, match, false);
     }
 

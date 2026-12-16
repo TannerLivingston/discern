@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Extras.Core.Diagnostics;
 using Extras.Core.DvdCompare;
 using Extras.Core.MakeMkv;
@@ -58,7 +57,11 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         MatchResult? match = null;
 
         // TheDiscDB first: if it knows this exact disc, it names every title.
-        var lookup = await LookUpDiscAsync(drive, cancellationToken);
+        var lookup = await LookUpDiscAsync(drive, cancellationToken, tvLibrary: settings.CurrentKind == LibraryKind.TvShows);
+        if (IsTvDisc(settings, library, lookup))
+            return await RunTvAsync(settings, library, makeMkv, drive, scan, lookup, cancellationToken);
+        WarnIfFilmInTvLibrary(settings, library, lookup);
+
         if (lookup.Known is { } known)
         {
             disc = await WaitForScanAsync(scan, drive);
@@ -104,7 +107,12 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         var plan = RipPlan.Create(match, Path.Combine(library, FileNamer.MovieFolderName(film!)), settings.MediaServerProfile);
         plan.Languages = settings.TrackLanguages;
         ReportAlreadySaved(plan, plan.UntickAlreadySaved());
+        return await ReviewAndRipAsync(settings, plan, makeMkv, drive, lookup, cancellationToken);
+    }
 
+    /// <summary>The checklist, then ripping, for a film or a TV disc alike.</summary>
+    private async Task<int> ReviewAndRipAsync(AppSettings settings, RipPlan plan, MakeMkvClient makeMkv, OpticalDrive drive, DiscLookup lookup, CancellationToken cancellationToken)
+    {
         while (true)
         {
             if (!Review(settings, plan))
@@ -177,7 +185,8 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
                 continue;
             }
 
-            Ui.SuccessMarkup($"Saving under {Theme.PathMarkup(current)}");
+            EnsureLibraryKind(settings, current);
+            Ui.SuccessMarkup($"Saving {Markup.Escape(KindText(settings.CurrentKind))} under {Theme.PathMarkup(current)}");
             Ui.Success(MediaServerText(settings));
             Ui.Success(PreferredLanguagesText(settings));
             AnsiConsole.WriteLine();
@@ -233,20 +242,29 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
 
         string? picked;
         var others = settings.OtherLibraries;
-        if (others.Count == 0)
+        if (current is null)
         {
             picked = Ui.ChooseFolder("Choose your library folder", browseFrom);
         }
         else
         {
-            const string browse = "\0browse";
+            const string browse = "\0browse", kind = "\0kind";
+            var otherKind = settings.CurrentKind == LibraryKind.TvShows ? LibraryKind.Films : LibraryKind.TvShows;
             var choices = others
                 .Select(folder => new Ui.Choice<string>(Directory.Exists(folder) ? folder : $"{folder}  (not connected)", folder))
-                .Append(new Ui.Choice<string>("Browse for another folder…", browse));
-            if (current is not null)
-                choices = choices.Append(new Ui.Choice<string>($"Keep using {current}", null));
+                .Append(new Ui.Choice<string>("Browse for another folder…", browse))
+                .Append(new Ui.Choice<string>($"{FolderNameOf(current)} holds {KindText(settings.CurrentKind)}: change it to {KindText(otherKind)}", kind))
+                .Append(new Ui.Choice<string>($"Keep using {current}", null));
 
             var choice = Ui.Menu("Which library folder?", choices);
+            if (choice == kind)
+            {
+                settings.SetKind(current, otherKind);
+                settingsStore.Save(settings);
+                Ui.Success($"{FolderNameOf(current)} holds {KindText(otherKind)} (remembered for next time)");
+                return null;
+            }
+
             picked = choice == browse ? Ui.ChooseFolder("Choose your library folder", browseFrom) : choice;
         }
 
@@ -265,15 +283,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         settings.UseLibrary(picked);
         settingsStore.Save(settings);
         Ui.Success($"Saving under {picked} (remembered for next time)");
-        WarnIfTvLibrary(picked);
+        EnsureLibraryKind(settings, picked);
         return picked;
-    }
-
-    /// <summary>Discs are laid out as films for now; TV seasons need their own layout.</summary>
-    private static void WarnIfTvLibrary(string folder)
-    {
-        var name = Path.GetFileName(folder.TrimEnd('/', '\\'));
-        if (Regex.IsMatch(name, @"\b(?:tv|television|shows?|series)\b", RegexOptions.IgnoreCase))
-            Ui.Warning("This looks like a TV library. For now the app lays discs out as films; season folders and episode names (S01E01) come later.");
     }
 }

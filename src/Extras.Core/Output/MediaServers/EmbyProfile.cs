@@ -45,4 +45,11 @@ public sealed class EmbyProfile : MediaServerProfile
         ExtraKind.Other => "extras",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
+
+    /// <summary>
+    /// Emby's TV naming guide (emby.media/support/articles/TV-Naming.html) takes the same extras
+    /// folders in a series folder ("Fawlty Towers/interviews") or a season folder
+    /// ("Season 2/specials").
+    /// </summary>
+    public override bool SeasonExtras => true;
 }

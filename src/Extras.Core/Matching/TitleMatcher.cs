@@ -23,6 +23,9 @@ public enum TitleRole
 
     /// <summary>Not identified: nothing listed has this length, or TheDiscDB doesn't name it.</summary>
     Unknown,
+
+    /// <summary>An episode of a TV show (see <see cref="TitleMatch.Episode"/>).</summary>
+    Episode,
 }
 
 /// <summary>Where a disc's names came from.</summary>
@@ -33,6 +36,9 @@ public enum NameSource
 
     /// <summary>This exact disc's entry on TheDiscDB, matched title by title.</summary>
     TheDiscDb,
+
+    /// <summary>A TV show's episodes, numbered in disc order, with episode names from TVmaze when it has them.</summary>
+    TvMaze,
 }
 
 /// <param name="Uncertain">Another listed extra or another title has nearly the same length, so the two could be swapped.</param>
@@ -43,6 +49,9 @@ public sealed record TitleMatch(DiscTitle Title, TitleRole Role, ListedExtra? Ex
     /// of their own: e.g. the scenes listed under "Deleted Scenes". Empty for most titles.
     /// </summary>
     public IReadOnlyList<ListedExtra> Holds { get; init; } = [];
+
+    /// <summary>For an episode, which one it is; its name, when known, is <see cref="Extra"/>'s title.</summary>
+    public Output.EpisodeNumber? Episode { get; init; }
 }
 
 /// <param name="Disc">Which disc the names are for: the dvdcompare disc heading whose extras matched best, e.g. "DISC TWO (Blu-ray)", or TheDiscDB's release and disc, e.g. "2022 4K, 4K disc".</param>

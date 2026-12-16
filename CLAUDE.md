@@ -1,7 +1,8 @@
 # Notes for agents working on Discern
 
 Discern is a .NET 10 command-line app (Spectre.Console) that names a disc's film and extras
-before ripping them with MakeMKV, and saves them in Jellyfin's layout.
+before ripping them with MakeMKV (or names files already ripped), and saves them in the layout of
+the user's media server (Jellyfin, Emby, Plex or Kodi), films and TV series alike.
 
 ## Where things are written down
 
@@ -11,6 +12,8 @@ before ripping them with MakeMKV, and saves them in Jellyfin's layout.
 - [ROADMAP.md](ROADMAP.md): what comes next, roughly in order of value.
 - [docs/](docs/): one reference per feature that needed research. Read the relevant one before
   changing that feature.
+  [docs/console-ui.md](docs/console-ui.md) is the reference for how screens look (theme, symbols,
+  step headings).
 
 ## Build and test
 

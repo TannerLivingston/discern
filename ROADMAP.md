@@ -1,53 +1,49 @@
 # Roadmap
 
 What comes after the current build ([PLAN.md](PLAN.md), Phases 1 and 2), roughly in order of value.
-Nothing here is started beyond a pointer to TheDiscDB's site, with more set aside below. (TheDiscDB lookup, once listed here, is now built: see PLAN.md.)
+Media-server profiles, TV series discs, renaming existing rips and a double-click launcher are now
+built (2026-12-16); what's left of each is below. Homebrew and winget are prepared but not
+published, and adding discs to TheDiscDB is on hold.
+
+## Try what's built on real discs and libraries
+
+Most of the newest work has only met made-up discs and files. In rough order of value:
+
+- **A DVD:** the DVD fingerprint, a DVD's title order, and the scan time are still unseen.
+- **A PAL DVD:** that MakeMKV reports PAL as "25" fps is assumed; only 23.976 has been seen.
+- **A TV disc:** DVD title order, real play-all lengths, multi-season box sets.
+- **A folder ripped by the MakeMKV app:** how close its files' sizes come to TheDiscDB's, and a
+  move onto the NAS from another drive.
+- **An Emby, Plex or Kodi library:** check the saved files show up as films, versions and extras.
+- **Windows:** free space on a mapped drive and on a `\\nas\share` path, the Start menu shortcut,
+  and the classic console's plain-symbol fallback.
 
 ## Media-server profiles: Jellyfin, Plex, Emby, Kodi
 
-Today every disc is laid out the way Jellyfin expects. A setup step, and a setting, would let you
-pick the media server your library is for, and the app would name and arrange files for that one
-instead.
+**Built (2026-12-15).** Discern asks once which media server the library is for, shows it at the
+start, and S (or `discern --server`) changes it. Each server's rules, with their sources, are in
+[docs/media-servers.md](docs/media-servers.md). The server is one setting for the whole app;
+whether a library folder holds films or TV shows is remembered per folder. Left:
 
-**What changes from one server to another:** the extras folder names (or file name suffixes), how
-a second cut of the film is named, and which kinds of extra exist. **What doesn't:** ripping,
-naming titles (TheDiscDB, dvdcompare), the checklist, and `LibraryWriter`'s rules about never replacing
-files.
-
-**How it fits the code:**
-
-- `JellyfinLayout` and `MovieLayout` become one implementation of a layout interface, along the
-  lines of `ILibraryLayout`: the extras folder for a kind of extra, the file name for the film and
-  for a cut, and the full path for an extra.
-- `RipPlan`, the checklist and the "already saved" checks ask the layout instead of calling
-  Jellyfin's rules directly.
-- Settings gain a `MediaServer` value, defaulting to Jellyfin. It belongs to a library folder
-  rather than to the whole app, since the app already remembers several folders, and one could be
-  for Jellyfin and another for Plex.
-- The first time a library folder is used, the app asks which server it's for. You can change it
-  later from the same place you switch library folders.
-- The Jellyfin layout tests become that profile's tests. Each new profile gets its own, written
-  from that server's documentation or source.
-
-**Differences to confirm before building each one:**
-
-- **Plex:** extras go in folders (`Behind The Scenes`, `Deleted Scenes`, `Featurettes`,
-  `Interviews`, `Scenes`, `Shorts`, `Trailers`, `Other`), or get a file name suffix
-  (`-behindthescenes`, `-deleted`, `-featurette`, and so on). A second cut of the film is an
-  "edition", marked `{edition-Extended Cut}` in the file name.
-- **Emby:** shares Jellyfin's roots, so it's probably closest to the current layout; check its
-  extras folders and how it groups versions.
-- **Kodi:** check how, and whether, it picks up local extras.
-
-**Out of scope at first:** converting a library that's already laid out for one server to
-another. The profile applies to new rips.
+- One media server per library folder, if anyone keeps two servers.
+- Plex editions (`{edition-Extended Cut}`) as an option for Plex Pass owners. It needs a folder per
+  cut, since Plex only shows extras when each edition has its own folder.
+- Kodi 22's `[edition=…]` file names, once Kodi 22 is released.
+- Converting a library that's already laid out for one server to another (out of scope at first).
 
 ## TV series discs
 
-The app handles films. You also keep a TV Shows library, and today the app only warns when you
-point it there. A TV mode would match a disc's titles to episodes (by running time, against a TV
-database such as TheTVDB or TMDB) and save them as `Show (Year)/Season 01/Show S01E01.mkv`, with
-each server's layout for specials and extras.
+**Built (2026-12-16), not yet tried with a real TV disc.** TheDiscDB names a series disc's
+episodes; otherwise TVmaze gives the show and season, and episodes are numbered in disc order.
+Laid out per server ([docs/media-servers.md](docs/media-servers.md)). Next:
+
+- Episode-level extras (Plex `-deleted` suffixes, per-episode folders), and date-based and absolute
+  (anime) numbering.
+- Specials from another source: TVmaze doesn't number them, so `Season 00` numbers would come from
+  TheTVDB or TMDB.
+- A `.nomedia` file in Kodi's TV `Extras` folder, so Kodi never takes an extra for an episode
+  (needs a `LibraryWriter` method).
+- Renaming already-ripped TV episodes (the rename feature, with `EpisodeLayout`).
 
 ## Send confirmed names to TheDiscDB
 
@@ -68,11 +64,20 @@ maintainers and what to do when picking this up again are all in
 
 ## Install with Homebrew and winget
 
-Releases are on GitHub for now, with install scripts: one line pasted into Terminal or PowerShell
-installs Discern so typing `discern` starts it, and Discern updates itself (U at the start, or
-`discern --update`). Package managers
-would add updates alongside everything else (`brew upgrade`, `winget upgrade`), and the trust of
-a catalogue people already use.
+**Prepared (2026-12-16), not published.** `packaging/` makes the Homebrew formula and the winget
+manifests for each release from its SHA256SUMS.txt, and the release workflow attaches them to the
+draft (`homebrew-discern.rb`, `winget-manifests.zip`). `homebrew-tap.yml` puts the formula in
+`TannerLivingston/homebrew-tap` when a release is published, once a `HOMEBREW_TAP_TOKEN` secret
+exists, then installs and tests it on Mac and Linux. winget submission is by hand for now. The
+steps are in [docs/packaging.md](docs/packaging.md). Still to do, by the repository's owner:
+
+- Create the tap repository, add the secret, and run the workflow for v0.2.0.
+- Scan the Windows build with an online virus scanner, then submit the first winget manifest.
+- Later: automate winget updates (`wingetcreate` from the release workflow).
+- Maybe a Linux `.desktop` launcher, and having Discern itself pause before closing when it was
+  started by double-click (which would make the Windows shortcut's `cmd /k` unnecessary).
+
+Background, from the research before building it:
 
 - **Homebrew (Mac and Linux):** a tap, a separate repository named `homebrew-tap` holding a
   `discern.rb` formula that downloads the release archives, with checksums from the release's
@@ -110,6 +115,7 @@ a catalogue people already use.
 
 ## Rename existing rips
 
-The old app's job, kept for discs already ripped with the MakeMKV app: point it at a folder of
-MKVs, and it matches, names and files them. Nearly free, since the matcher and the MKV length
-reader already exist.
+**Built (2026-12-16):** `discern --rename`, or R at the start, names a folder of MKVs ripped with
+the MakeMKV app, using TheDiscDB (matched by the files' lengths and sizes) or dvdcompare, and moves
+them into the library. See [docs/existing-rips.md](docs/existing-rips.md). Films only for now.
+Later, maybe: TV discs' files, and remembering the last folder renamed from.

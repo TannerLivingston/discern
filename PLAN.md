@@ -94,7 +94,7 @@ The app calls your own MakeMKV install and doesn't bundle or redistribute it. Ma
 
 This is what the app now does (built 2026-12-14; used to rip real 4K discs on macOS and Windows on 2026-12-15).
 
-1. **Library folder and languages.** Shown at the start; Enter to continue, F to switch folder, L to choose the languages whose audio and subtitles are kept (none ticked keeps every language).
+1. **Your library.** Shown at the start; Enter to continue, F to switch folder (or say whether it holds films or TV shows), S to change the media server (asked once on the first run), L to choose the languages whose audio and subtitles are kept (none ticked keeps every language), R to name files already ripped with the MakeMKV app instead of a disc.
 2. **Insert the disc.** The app finds the drive with a disc in it and shows the volume label. With no disc, a live line shows what the drive reports ("no disc", "tray open", "loading the disc (0:24)"), checked every 3 seconds, and the app carries on by itself once the disc has loaded.
 3. **Look the disc up on TheDiscDB.** The app finds where the system mounted the disc, reads its fingerprint (an MD5 of its video files' sizes; nothing is read from inside them) and asks TheDiscDB for that exact disc. If it's there, the app shows the film, the release and how many extras it names, and Enter uses its names (D goes to dvdcompare instead). Once the scan finishes, each title is paired with the entry by its playlist, size and length, never by title number, since this scan skips titles under 10 seconds that the entry may list. If the entry doesn't line up with the scan (its film isn't found), the app says so and goes to dvdcompare. If the disc isn't in TheDiscDB, can't be fingerprinted, or TheDiscDB can't be reached, it goes straight to dvdcompare.
 4. **Otherwise, find the film on dvdcompare** while the disc is read in the background. The search is pre-filled from the label (`THE_NORTHMAN` becomes "The Northman"), so Enter is often enough. If the film isn't there, or dvdcompare is down, you can carry on and name the titles yourself. Esc on the list of matches (or "Search again" at its top) goes back to the search.
@@ -104,22 +104,27 @@ This is what the app now does (built 2026-12-14; used to rip real 4K discs on ma
 8. **Rip.** One progress bar per title. Each file is checked (its length matches the scan) and then moved to its final name; a file whose length doesn't match is saved as `other/Unidentified title N` for you to check instead of being misnamed. Ctrl+C stops after abandoning the current title.
 9. **Summary**: what was saved, and where. MakeMKV's output for the scan and every rip is kept in the app's cache folder (`makemkv-logs`) for troubleshooting.
 
-### The checklist (from a test run with a stand-in for MakeMKV)
+### The checklist (at 80 columns, from a rendering test)
+
+Each screen opens with a step heading. In a window too narrow for two text columns, where a title
+is saved goes on a second line; unticked rows are muted. How screens look is set out in
+[docs/console-ui.md](docs/console-ui.md).
 
 ```
-What's on the disc
-Saving to /Volumes/media/movies/The Northman (2022)
+── What's on the disc ─────────────────────────────────────────── step 4 of 5 ──
+Saving to /Volumes/media/Movies/The Northman (2022)
 Found 8 of the 16 extras dvdcompare lists for DISC ONE (Blu-ray 4K).
-╭───┬─────┬─────────┬───────────────────────────────────┬──────────────────────────────────────╮
-│ # │ Rip │  Length │ What it is                        │ Saved as                             │
-├───┼─────┼─────────┼───────────────────────────────────┼──────────────────────────────────────┤
-│ 0 │  ✓  │ 2:16:53 │ The film                          │ The Northman (2022).mkv              │
-│ 1 │  ·  │   12:28 │ Play all: Deleted and Extended Sc │ deleted scenes/Deleted and Extended… │
-│ 2 │  ✓  │    0:48 │ Fjlnir and Hallgrmr at the Sla… ⚠ │ deleted scenes/Fjlnir and Hallgrmr…  │
-│ 4 │  ✓  │   11:17 │ An Ageless Epic                   │ featurettes/An Ageless Epic.mkv      │
-╰───┴─────┴─────────┴───────────────────────────────────┴──────────────────────────────────────╯
-  #1: Plays the 9 items listed under it, which were also found on their own.
-⚠ dvdcompare lost some letters in these names (accents, curly apostrophes). Use Rename to fix them.
+╭───┬─────┬─────────┬──────────────────────────────────────────────────────────╮
+│ # │ Rip │  Length │ What it is → saved as                                    │
+├───┼─────┼─────────┼──────────────────────────────────────────────────────────┤
+│ 0 │  ✓  │ 2:16:53 │ The film                                                 │
+│   │     │         │ → The Northman (2022).mkv                                │
+│ 1 │  ·  │   12:28 │ Play all: Deleted and Extended Scenes                    │
+│   │     │         │ → deleted scenes/Deleted and Extended Scenes.mkv         │
+│ 4 │  ✓  │   11:17 │ An Ageless Epic                                          │
+│   │     │         │ → featurettes/An Ageless Epic.mkv                        │
+╰───┴─────┴─────────┴──────────────────────────────────────────────────────────╯
+  #1 Plays the 9 items listed under it, which were also found on their own.
 What next?
 > Rip the 8 ticked titles (41.1 GB)
   Choose which titles to rip…
@@ -170,16 +175,24 @@ Discern.slnx
 │  │  │  └─ RipPlan                # the checklist: ticks, names, roles, paths
 │  │  ├─ Output/
 │  │  │  ├─ FileNamer              # ported CleanupExtrasTitle, safe file names
-│  │  │  ├─ JellyfinLayout         # keyword → extras folder
+│  │  │  ├─ ExtraKinds             # ExtraClassifier: keyword → kind of extra, the same for every server
+│  │  │  ├─ MediaServers/          # one profile each for Jellyfin, Emby, Plex, Kodi: folders and names
 │  │  │  ├─ MovieLayout            # film, cut and extra paths inside one movie folder
+│  │  │  ├─ EpisodeLayout          # show → season folders → episodes, plus extras
+│  │  │  ├─ Destination            # reachable? enough free space? (read-only)
+│  │  │  ├─ Volumes                # same drive or not, for moving existing rips
 │  │  │  └─ LibraryWriter          # the only code that changes the library: staging, no-replace moves
 │  │  ├─ Ripping/RipSession        # per title: staging → rip → verify length → place
+│  │  ├─ Renaming/                 # RippedFolder (a folder of MKVs read as a disc), MoveSession
+│  │  ├─ TvMaze/TvMazeClient       # show, season and episode names; cached for a day
 │  │  └─ Diagnostics/RunLog        # makemkvcon output saved to the cache folder
 │  └─ Extras.Cli/                  # Spectre.Console front end
+│     ├─ Theme, Widgets            # colours, step headings, panels (docs/console-ui.md)
 │     └─ FolderPicker              # Finder / File Explorer / zenity, typed-path fallback
 └─ tests/
-   └─ Extras.Core.Tests/
-      └─ Fixtures/                 # a real E.T. 4K scan and TheDiscDB's answer for it
+   ├─ Extras.Core.Tests/
+   │  └─ Fixtures/                 # a real E.T. 4K scan and TheDiscDB's answer for it
+   └─ Extras.Cli.Tests/            # rendering tests for the UI's shared pieces
 ```
 
 Recorded `makemkvcon` output from real discs serves as test fixtures. Almost everything can then be tested without a drive, and matching bugs found on one disc become permanent regression tests.
@@ -200,9 +213,9 @@ Recorded `makemkvcon` output from real discs serves as test fixtures. Almost eve
 1. **One-to-one assignment.** Today each file is matched on its own, so two files can claim the same extra. Instead, solve titles × extras as one assignment that minimises total time difference (greedy by smallest difference is fine at this size). Flag real ties as "pick one".
 2. **Tolerance.** `makemkvcon` reports whole seconds, and dvdcompare lists `mm:ss`. Start at ±2 s and tune it with data from Phase 0.
 3. **Automatic release pick.** Score each release on the page by how many titles it matches, and choose the best. This replaces the manual release dropdown and catches wrong-region editions.
-4. **PAL speed-up.** If the disc is 25 fps and nothing matches well, retry with durations scaled by 25/23.976 ≈ 1.043, since PAL releases of film content run about 4% shorter.
-5. **"Play all" detection.** A title whose length roughly equals the sum of two or more other titles, or that has many chapters made of other titles' segments, is labelled play-all and unticked.
-6. **Grouped scenes.** A title whose length roughly equals the sum of a run of nested dvdcompare sub-items (deleted scenes, for example) takes the group's name.
+4. **PAL speed-up.** If most of the disc is 25 fps, match each edition with the listed times and with them scaled by 23.976/25 ≈ 0.959, and keep whichever finds more.
+5. **"Play all" detection.** A title matching a listed heading whose nested items were also found, or as long as a run of such items, or made of other titles' segments, is labelled play-all and unticked.
+6. **Grouped scenes.** A title whose length roughly equals the sum of a run of nested dvdcompare sub-items that weren't found on their own takes the group's name.
 7. **Junk.** Unmatched titles under about 15 s are labelled "probably logo or menu" and unticked.
 8. **Main feature.** If dvdcompare lists the film's running time ("* Extended Cut (2:28:10)"), match the title by it. Otherwise the longest title over 60 minutes is the film. If several long titles are different cuts, each is named as a Jellyfin version (see below), using dvdcompare's cut names when it lists them, or asking you when it doesn't. A second identical copy (e.g. a full-frame version) is unticked.
 
@@ -237,6 +250,8 @@ For each disc it proposes `<library>/<Film (Year)>/`, using the film you picked 
 ```
 
 ## Output naming: Jellyfin's layout
+
+Jellyfin's layout is the default and is described here. Emby, Plex and Kodi differ in their extras folders and in how a second cut is labelled; TV shows are saved as `Show (Year)/Season 01/Show (Year) S01E01 Title.mkv`, specials in `Season 00`. Both are set out per server, with sources, in [docs/media-servers.md](docs/media-servers.md).
 
 Every disc is saved in the layout Jellyfin expects, including the film itself. The rules below come from Jellyfin's own source code (`Emby.Naming/Common/NamingOptions.cs` and `Emby.Naming/Video/VideoListResolver.cs`), not from memory.
 
@@ -276,7 +291,7 @@ Movies/                                         ← your library folder, picked 
 4. Rename it to its final path, never replacing anything:
    - **An extra** goes to `<kind folder>/<name>.mkv`. If that name is taken (in any capitalisation the NAS treats as the same), it becomes `<name> (2).mkv`, and so on.
    - **The film** goes to `<folder>.mkv` only if that name is free. If it's taken, the rip waits in staging and the app asks: skip it (the default), keep both (the new one becomes `<folder> - <label>.mkv`, a Jellyfin version), or replace. Replace moves the old film aside, puts the new one in place, and only then deletes the old one. If the new one can't be placed, the old one is put back; if even that fails, it's left in `.ripping/<this run>/replaced/` and the app says where.
-5. If you cancel, kill the process; the partial file stays in this run's staging. When the session ends, delete the files left in this run's title folders, then each folder if it's empty. Other runs' folders, placed files, and anything in `replaced/` are never touched, and no folder is ever deleted with things still inside it.
+5. If you cancel, kill the process; the partial file stays in this run's staging. When the session ends, delete the files left in this run's title folders, then each folder if it's empty. Other runs' folders, placed files, and anything in `replaced/` are never touched, and no folder is ever deleted with things still inside it. A title that fails has its files deleted straight away, so a retry has the room.
 
 A test reads the app's source and fails if any code other than `LibraryWriter` moves, deletes, copies or writes files (the settings file, the dvdcompare and TheDiscDB caches, and the MakeMKV logs are listed exceptions). Another fails if `LibraryWriter` ever allows overwriting or deletes folders recursively. The one gap: on a network share, checking a name and renaming may be two separate steps, so another program would have to create that exact name in between.
 
@@ -313,7 +328,7 @@ Goal: retire the remaining unknowns before writing real code. You insert discs a
 - [x] `RobotLineParser` and `MakeMkvClient` (drives, scan, rip, progress, MakeMKV's messages explained), tested with a recording of this Mac's drive list and synthetic scans. Real 4K scans work (E.T., The Shining); DVD scans are still to record (Phase 0).
 - [x] Port the dvdcompare client and parser (with the cleanups above), with tests on made-up pages shaped like dvdcompare's HTML. Checked against the live site on 2026-12-14.
 - [x] `TitleMatcher`: one-to-one assignment within 2 seconds, the best-matching disc heading, play-alls (nested extras and segment maps), the film and its timed cuts, same-length duplicates of the film. Editions are ranked by how many of their extras are found.
-- [x] Jellyfin layout: film and cut naming, extras folders, keyword suggestions (`JellyfinLayout`, `MovieLayout`), shown as a preview tree before ripping. dvdcompare's "*" lines are read as the film and its cuts, not as extras.
+- [x] Jellyfin layout: film and cut naming, extras folders, keyword suggestions (`JellyfinLayout`, `MovieLayout`; now `ExtraClassifier` and the media-server profiles, see Phase 2), shown as a preview tree before ripping. dvdcompare's "*" lines are read as the film and its cuts, not as extras.
 - [x] Checklist (`RipPlan` plus menus): tick and untick, rename, move to another Jellyfin folder, mark as the film or another cut, change the destination. Already-saved titles, the film included, are unticked and labelled; ticking an already-saved film asks keep both or replace.
 - [x] Updates (2026-12-15): at most once a day Discern asks GitHub's API for the latest release (3-second limit, quiet offline, never from source, off with `"CheckForUpdates": false`) and says at the start when it's newer; U there, or `discern --update`, downloads the build for this computer, checks it against `SHA256SUMS.txt`, runs it with `--version`, then swaps it in (a rename on Mac and Linux; on Windows the running exe is renamed to `discern.old.exe` first and deleted on the next start). Copies from Homebrew, winget or Scoop show their own update command. Tried on this Mac with real 0.1.1 and 0.2.0 builds, through `--update` and through U in a terminal; `tests.yml` does the same on Mac, Linux and Windows.
 - [x] Keep the computer awake while ripping (2026-12-15): `caffeinate -w` on macOS, `SetThreadExecutionState` on Windows, `systemd-inhibit` on Linux. Tested on the Mac; the Windows call runs in the tests on GitHub's Windows runner.
@@ -332,16 +347,20 @@ Goal: retire the remaining unknowns before writing real code. You insert discs a
 
 ### Phase 2: polish
 
-- [ ] PAL fallback and grouped-scene detection (extras authored as chapters of one title). Editions are already ranked by match, and play-alls detected.
-- [ ] More settings (minlength, tolerance). The library folder and `MakeMkvPath` are already in settings.json.
-- [ ] Before ripping, check that the destination is reachable (NAS mounted) and has enough free space. Retry and skip for titles that fail.
+- [x] PAL fallback and grouped-scene detection (2026-12-15). A disc is PAL when most of its running time is 25 or 50 fps video (SINFO 21), or 576 lines tall when MakeMKV gives no frame rate. Each edition is then matched with the listed times and with them × 23.976/25, and whichever finds more extras (then more timed cuts) is used, both to rank editions and for the checklist, which says when PAL times were used. Shortened times allow 0.15% of their length on top of the tolerance (some PAL transfers come from 24 fps masters). A title as long as a run of the items nested under one timed dvdcompare heading, none found on their own, takes the heading's name and folder with a note ("Holds the 6 deleted scenes listed under it, as one file."); if every item was found, it's a play-all. The allowed difference grows by half the tolerance per extra item, up to four tolerances. Single matches come first, and the film is never taken for a group. Splitting by chapter is out of scope. Tested with made-up discs only; no real PAL disc yet, and that MakeMKV reports PAL as "25" is assumed.
+- [x] More settings: `MinLengthSeconds` (default 10, 0–600) and `MatchToleranceSeconds` (default 2, 1–10) in settings.json, clamped. The scan and every rip use the same minimum length.
+- [x] Before ripping, check that the destination is reachable (NAS mounted) and has enough free space; retry and skip for titles that fail (2026-12-15). After Start, `Destination.Check` looks for the film's folder or the library folder it goes in, read-only and giving up after 10 seconds. It compares the free space with the ticked titles' size (MakeMKV's estimate less the languages saving, plus a 2% / 500 MB margin): not enough offers Back or Rip anyway, and free space that can't be read is reported without blocking. Free space comes from statfs (`DriveInfo`) on macOS and Linux and `GetDiskFreeSpaceEx` on Windows, which also takes `\\server\share` paths. The same check runs before each title, pausing with Try again / Skip / Stop if the share has dropped or the title won't fit. Afterwards, failed titles are listed with MakeMKV's reason and can be tried again, each in a new staging folder. Free space was checked against the TrueNAS SMB share from this Mac (matches `df`); the Windows call runs on GitHub's Windows runner, but a mapped drive and a UNC path on a real NAS are untried.
+- [x] Media-server profiles (2026-12-15): `MediaServerProfile` (Jellyfin, Emby, Plex, Kodi) owns the film's file name, how another cut is named, which kinds of extra have a folder and where the rest go, and an extra's path. `MovieLayout`, `RipPlan`, the checklist, the already-saved checks and `RipSession` ask it, while `ExtraClassifier` suggests a kind the same way for every server. Jellyfin's layout is unchanged and stays the default. The server is asked once at the start, changed with S or `discern --server`, and saved as `"MediaServer"` in settings.json; it's one setting for the whole app. Plex's cuts are versions, not `{edition-…}` editions (those need Plex Pass and a folder each); Kodi's extras all go in one `Extras` folder (Kodi 21 or later shows them). Rules and sources are in [docs/media-servers.md](docs/media-servers.md). Not yet seen in a real Emby, Plex or Kodi library.
+- [x] TV series discs (2026-12-16). A disc TheDiscDB lists as a series, or any disc when the library folder holds TV shows (remembered per folder as `"LibraryKinds"`, guessed from its name and asked the first time it's used), is saved as a show. TheDiscDB's entry names each episode by season and episode (titles paired by playlist, size and length, as for films). Without one, the show and season are found on TVmaze (CC BY-SA, credited on screen; cached for a day; requests spaced and retried on HTTP 429), and the episode-length titles are numbered in disc order from the first episode not already in the season's folder; play-alls and titles under 5 minutes are left out, and TVmaze's runtimes are only a sanity check. The checklist shows `S01E03 Name` for each, with "Number the episodes from another episode…" and per-title episode numbers (`S01E03-E04` for a title holding two). `LibraryWriter` is started on the show's folder; season and extras folders are inside it. Not yet tried with a real TV disc.
+- [x] Rename existing rips (2026-12-16): `discern --rename` or R at the start. `RippedFolder` reads a folder of MKVs (length and picture size with TagLib, size, MakeMKV's `_tNN` number) into a `DiscInfo`, so `TitleMatcher`, `RipPlan`, the checklist and the confirm tree are reused, with wording for moving files (`ChecklistWords`). TheDiscDB is searched by title (the folder's name, then the film's), and its discs are paired with the files by length and size (`TheDiscDbMatcher.MatchFiles`); otherwise dvdcompare as for a disc. `LibraryWriter.MoveIn` moves files in with the same no-replace rules: on the same drive, two renames through staging; from another drive, a copy into staging, then a rename into place, then the original is deleted. Tested with generated MKVs, including a copy cut short and a run onto a second volume on the Mac; not yet with the NAS, Windows or real MakeMKV-app rips. Films only. See [docs/existing-rips.md](docs/existing-rips.md).
+- [x] Console look (2026-12-16): one colour theme readable on dark and light terminals, numbered step headings, panels for TheDiscDB's find, the confirm tree and the summary, key caps, searchable long menus, and a fallback to plain symbols in the classic Windows console. Rendering tests in `tests/Extras.Cli.Tests`. See [docs/console-ui.md](docs/console-ui.md). Not yet seen in a real classic Windows console.
 - [x] Packaging: on a version tag, `.github/workflows/release.yml` runs the tests on Mac, Windows and Linux (`tests.yml`, which also runs on every push to main), builds one self-contained executable each for Mac (Apple silicon, Intel), Windows and Linux, checks it starts and reports the tag's version and that the Mac builds are signed, installs each build with its install script through the one-line command (`curl … | sh` on Mac and Linux, `irm … | iex` in Windows PowerShell 5.1 and PowerShell 7), checks `discern` then runs in a new shell and that a second install doesn't add it to PATH twice, and drafts a GitHub release with the builds, the install scripts, install steps and SHA-256 checksums. The installers put Discern in the user's own folder (`~/.local/bin`, `%LOCALAPPDATA%\Programs\Discern`) and add it to PATH, with no administrator password. The build steps and the Mac installer were run on this Mac (2026-12-14). The workflow has since built and published 0.1.0 and 0.2.0 (2026-12-15), `check-release.yml` installed each from GitHub, and the Windows one-line install was used for real to rip The Shining. Homebrew and winget are in [ROADMAP.md](ROADMAP.md).
-- [ ] A `.command` launcher on macOS so double-clicking opens Discern in Terminal.
+- [x] A double-click launcher (2026-12-16): the macOS installer writes `~/Applications/Discern.command`, and the Windows installer adds a Start menu shortcut (through `cmd /k`, so the window stays open when Discern ends). The release checks verify both from the next release on; running `check-release.yml` by hand against v0.2.0 fails at those steps, since its installers didn't make them.
+- [x] Homebrew and winget files, prepared but not published (2026-12-16): see [ROADMAP.md](ROADMAP.md) and [docs/packaging.md](docs/packaging.md).
 
 ### Later
 
-Ideas past Phase 2, including laying files out for Plex, Emby or Kodi instead of Jellyfin, are in
-[ROADMAP.md](ROADMAP.md). Blu-ray already works, since the same MakeMKV commands handle both.
+Ideas past Phase 2 are in [ROADMAP.md](ROADMAP.md). Blu-ray already works, since the same MakeMKV commands handle both.
 
 ---
 
@@ -351,7 +370,8 @@ Ideas past Phase 2, including laying files out for Plex, Emby or Kodi instead of
 |---|---|---|
 | Per-title rescans make multi-extra rips slow | Medium | Measure in Phase 0. The disc-copy fallback costs a full extra write of the disc, so it stays opt-in. |
 | The app is closed mid-rip | Medium | Every makemkvcon it started is stopped and the unfinished file deleted, whether by Ctrl+C, closing the window, logging out or a crash. After a force-quit or power cut, the next rip of that film offers to delete the partial file. |
-| NAS drops off mid-rip | Low | MakeMKV reports a write error. The partial file stays in this run's staging and is deleted at the end; finished files are kept, and the app offers to retry that title. |
+| NAS drops off mid-rip | Low | Before each title Discern checks the library folder is still reachable; if not, it pauses with Try again (after reconnecting), Skip this title, or Stop. A title that fails mid-rip has its partial file deleted at once; finished files are kept, and at the end the app lists failed titles with MakeMKV's reason and offers to rip them again, each into a new staging folder. |
+| The NAS runs out of space | Low | Before ripping, free space is compared with MakeMKV's size estimate (less the languages saving, plus a margin); before each title it's checked again, and a title that won't fit pauses with Try again / Skip / Stop. |
 | A file in the library gets overwritten | Very low | Only `LibraryWriter` can change the library, enforced by a test; every move refuses an existing name; the film is only replaced when you choose to. |
 | dvdcompare HTML changes break the parser | Medium (it already happened once) | Saved-page fixtures. The parser fails loudly, and you can still name titles by hand in the checklist. |
 | TheDiscDB's entry for a disc is wrong or incomplete | Low–medium (it's community-made) | Every name shows in the checklist before anything is ripped, and can be changed there. An entry that doesn't line up with the scan isn't used, and D at the lookup goes to dvdcompare instead. |

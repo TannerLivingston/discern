@@ -42,10 +42,16 @@ public sealed record Installation(InstallKind Kind, string ExecutablePath)
             || File.Exists(Path.Combine(baseDirectory, "discern.dll")))
             return new Installation(InstallKind.FromSource, processPath);
 
+        // Homebrew: the formula puts discern in <prefix>/Cellar/discern/<version>/bin, linked from
+        // <prefix>/bin; ProcessPath follows the link on macOS and Linux. winget: a portable app is
+        // unpacked into WinGet\Packages\<id>_<source> under %LOCALAPPDATA%\Microsoft for one user, or
+        // under %ProgramFiles% for everyone, and may run through a link in WinGet\Links beside it.
         var kind =
             path.Contains("/Cellar/", StringComparison.Ordinal) || path.StartsWith("/opt/homebrew/", StringComparison.Ordinal)
                 || path.StartsWith("/home/linuxbrew/", StringComparison.Ordinal) ? InstallKind.Homebrew
-            : path.Contains("/Microsoft/WinGet/", StringComparison.OrdinalIgnoreCase) ? InstallKind.Winget
+            : path.Contains("/Microsoft/WinGet/", StringComparison.OrdinalIgnoreCase)
+                || path.Contains("/WinGet/Packages/", StringComparison.OrdinalIgnoreCase)
+                || path.Contains("/WinGet/Links/", StringComparison.OrdinalIgnoreCase) ? InstallKind.Winget
             : path.Contains("/scoop/apps/", StringComparison.OrdinalIgnoreCase) ? InstallKind.Scoop
             : InstallKind.UpdatesItself;
         return new Installation(kind, processPath);

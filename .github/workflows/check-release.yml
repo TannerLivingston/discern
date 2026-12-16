@@ -2,8 +2,9 @@ name: Check the published release
 
 # Once a release is published, installs it the way the README says, on fresh Mac, Linux and
 # Windows machines: the one-line command, downloading from GitHub itself. Then checks that
-# `discern` starts from a new terminal and reports the release's version. Run it by hand from
-# the Actions tab to check the latest release again.
+# `discern` starts from a new terminal and reports the release's version, as do the Mac launcher
+# and the Windows Start menu shortcut the installer makes. Run it by hand from the Actions tab to
+# check the latest release again.
 
 on:
   release:
@@ -56,6 +57,20 @@ jobs:
           echo "discern --version: $version"
           test "$version" = "$EXPECTED"
 
+      - name: Start it with the launcher the installer made (Mac)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          launcher="$HOME/Applications/Discern.command"
+          test -f "$launcher" && test -x "$launcher"
+          if xattr -p com.apple.quarantine "$launcher" > /dev/null 2>&1; then
+            echo "::error::The launcher is quarantined, so macOS would block it."
+            exit 1
+          fi
+          shown="$("$launcher" --version < /dev/null)"
+          echo "Discern.command --version: ${shown%%$'\n'*}"
+          test "${shown%%$'\n'*}" = "$EXPECTED"
+
       - name: Install with the README's line (Windows PowerShell)
         if: runner.os == 'Windows'
         shell: powershell
@@ -70,6 +85,25 @@ jobs:
           $version = (discern --version | Select-Object -Last 1)
           Write-Host "discern --version: $version"
           if ($version -ne $env:EXPECTED) { throw "Expected $env:EXPECTED" }
+
+      - name: Start it with the Start menu shortcut (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Discern.lnk'
+          if (-not (Test-Path $lnk)) { throw "The installer didn't add Discern to the Start menu." }
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+          $exe = "`"$(Join-Path $env:LOCALAPPDATA 'Programs\Discern\discern.exe')`""
+          if (-not $link.Arguments.Contains($exe)) { throw "The shortcut runs '$($link.TargetPath) $($link.Arguments)', not $exe." }
+          # Its command line, asking for the version, with nothing to type: Command Prompt's /k ends when its input does.
+          $empty = (New-TemporaryFile).FullName
+          $shown = (New-TemporaryFile).FullName
+          $process = Start-Process -FilePath $link.TargetPath -ArgumentList $link.Arguments.Replace($exe, "$exe --version") -RedirectStandardInput $empty -RedirectStandardOutput $shown -NoNewWindow -PassThru
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw "The shortcut's command didn't finish." }
+          $output = Get-Content -Path $shown -Raw
+          Write-Host "The shortcut shows: $output"
+          if ($output -notmatch [regex]::Escape($env:EXPECTED)) { throw "Expected $env:EXPECTED" }
 
       - name: Install again to update, with PowerShell 7 (Windows)
         if: runner.os == 'Windows'

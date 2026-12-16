@@ -34,4 +34,11 @@ public sealed class JellyfinProfile : MediaServerProfile
         ExtraKind.Other => "other",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
+
+    /// <summary>
+    /// Jellyfin's TV guide lists the same extras folders "in a series or season folder"
+    /// (jellyfin.org/docs/general/server/media/shows), with season examples such as
+    /// "Season 1/trailers".
+    /// </summary>
+    public override bool SeasonExtras => true;
 }

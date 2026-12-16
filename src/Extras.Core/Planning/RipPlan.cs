@@ -16,6 +16,9 @@ public enum PlannedRole
 
     /// <summary>"&lt;extras folder&gt;/&lt;name&gt;.mkv".</summary>
     Extra,
+
+    /// <summary>"Season 01/&lt;show&gt; S01E03 &lt;name&gt;.mkv": an episode of a TV show (see <see cref="PlannedTitle.Episode"/>).</summary>
+    Episode,
 }
 
 /// <summary>One disc title in the plan: whether to rip it, and what to call it.</summary>
@@ -42,6 +45,12 @@ public sealed class PlannedTitle
                 Name = match.Extra.Title;
                 Kind = ExtraClassifier.Classify(match.Extra);
                 break;
+            case TitleRole.Episode:
+                Role = PlannedRole.Episode;
+                Ticked = true;
+                Name = match.Extra?.Title ?? "";
+                Episode = match.Episode;
+                break;
             default:
                 Role = PlannedRole.Extra;
                 Ticked = false;
@@ -59,7 +68,10 @@ public sealed class PlannedTitle
 
     public PlannedRole Role { get; internal set; }
 
-    /// <summary>An extra's file name, or a version's label ("Extended Cut").</summary>
+    /// <summary>For an episode, which one it is.</summary>
+    public EpisodeNumber? Episode { get; internal set; }
+
+    /// <summary>An extra's file name, a version's label ("Extended Cut"), or an episode's title ("Pilot", or empty when unknown).</summary>
     public string Name { get; set; } = "";
 
     /// <summary>The kind of extra, which decides its folder (<see cref="MediaServerProfile.ExtrasFolder"/>).</summary>
@@ -79,7 +91,7 @@ public sealed class PlannedTitle
 /// The titles on a disc, which to rip, and where each goes in the film's folder, laid out the
 /// way the chosen media server expects (<see cref="MovieLayout"/>).
 /// </summary>
-public sealed class RipPlan
+public sealed partial class RipPlan
 {
     private RipPlan(string movieFolder, IReadOnlyList<PlannedTitle> titles, MatchResult match, MediaServerProfile profile)
     {
@@ -122,6 +134,9 @@ public sealed class RipPlan
     /// </summary>
     public IReadOnlyDictionary<PlannedTitle, string> Paths()
     {
+        if (Show is not null)
+            return EpisodePaths();
+
         var layout = new MovieLayout(MovieFolder, Profile);
         var paths = new Dictionary<PlannedTitle, string>();
         foreach (var title in Titles.OrderBy(t => !t.Ticked).ThenBy(t => t.Role).ThenBy(t => t.Title.Index))
@@ -181,7 +196,8 @@ public sealed class RipPlan
     public IReadOnlyList<PlannedTitle> UntickAlreadySaved()
     {
         var paths = Paths();
-        var saved = Titles.Where(t => t.Ticked && File.Exists(paths[t])).ToList();
+        var layout = IsTv ? Layout() : null;
+        var saved = Titles.Where(t => t.Ticked && IsSaved(t, paths[t], layout)).ToList();
         foreach (var title in saved)
         {
             title.Ticked = false;

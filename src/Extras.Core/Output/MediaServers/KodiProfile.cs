@@ -35,4 +35,19 @@ public sealed class KodiProfile : MediaServerProfile
     public override string ExtrasFolder(ExtraKind kind) => Enum.IsDefined(kind)
         ? ExtrasFolderName
         : throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
+
+    /// <summary>
+    /// Kodi's wiki gives several episodes in one file as "S01E01E02"; its scanner reads each "E"
+    /// number after the first (m_tvshowMultiPartEnumRegExp in xbmc/settings/AdvancedSettings.cpp).
+    /// </summary>
+    public override string EpisodeCode(EpisodeNumber number) => number.LastEpisode is { } last
+        ? $"S{number.Season:00}" + string.Concat(Enumerable.Range(number.Episode, last - number.Episode + 1).Select(e => $"E{e:00}"))
+        : number.Code;
+
+    /// <summary>
+    /// Kodi only adds local extras to films (CVideoInfoScanner::AddVideoExtras looks up a movie),
+    /// so a TV show's are kept in its Extras folder without showing in Kodi.
+    /// </summary>
+    public override string TvExtrasNote =>
+        "Kodi doesn't show a TV show's extras. They're kept in the show's Extras folder, where other apps can play them.";
 }

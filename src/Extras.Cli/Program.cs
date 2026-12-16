@@ -82,15 +82,17 @@ void PrintHelp()
     Console.WriteLine($"""
         {Banner.AppName} {version}
         Rips a disc with MakeMKV, naming the film and its extras (from TheDiscDB when it
-        knows the disc, otherwise from dvdcompare.net), and lays them out the way your
-        media server expects: Jellyfin, Emby, Plex or Kodi.
+        knows the disc, otherwise from dvdcompare.net), or a TV show's episodes (from
+        TheDiscDB, otherwise TVmaze), and lays them out the way your media server
+        expects: Jellyfin, Emby, Plex or Kodi.
 
         Usage:
           discern                    Start (asks everything step by step; at the start,
                                      F switches library folder, e.g. Movies or TV Shows,
                                      S changes media server, and L chooses the languages
                                      to keep)
-          discern --library          Switch library folder without starting
+          discern --library          Switch library folder, or say whether it holds films
+                                     or TV shows, without starting
           discern --server           Change media server without starting
           discern --update           Update Discern to the latest release
           discern --pick-folder      Try the folder window without changing anything

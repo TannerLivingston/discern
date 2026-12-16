@@ -26,7 +26,11 @@ internal sealed partial class MainFlow
             if (ticked > 0)
                 choices.Add(new($"Rip the {ticked} ticked title{(ticked == 1 ? "" : "s")} ({Ui.Size(plan.TickedBytes)})", "rip"));
             choices.Add(new("Choose which titles to rip…", "choose"));
-            choices.Add(new("Rename a title, change its folder, or mark the film…", "edit"));
+            choices.Add(plan.IsTv
+                ? new("Rename a title, change its episode number or folder…", "edit")
+                : new("Rename a title, change its folder, or mark the film…", "edit"));
+            if (plan.IsTv)
+                choices.Add(new("Number the episodes from another episode…", "renumber"));
             if (hidden > 0)
                 choices.Add(new(showShort ? "Hide the short unidentified titles" : $"Show {hidden} short unidentified title{(hidden == 1 ? "" : "s")}", "short"));
             if (LanguagesOnDisc(plan) is var (audio, subtitles) && audio.Count + subtitles.Count > 0)
@@ -45,6 +49,9 @@ internal sealed partial class MainFlow
                     break;
                 case "edit":
                     EditTitle(plan, showShort);
+                    break;
+                case "renumber":
+                    NumberEpisodesFrom(plan);
                     break;
                 case "short":
                     showShort = !showShort;
@@ -74,7 +81,9 @@ internal sealed partial class MainFlow
         var match = plan.MatchResult;
         if (match.PalAdjusted)
             Ui.Info("This is a PAL disc, which plays about 4% faster, so dvdcompare's running times were shortened to match.");
-        if (match.Source == NameSource.TheDiscDb)
+        if (plan.IsTv)
+            ShowTvSummary(plan);
+        else if (match.Source == NameSource.TheDiscDb)
         {
             var found = match.ExtrasFound == match.Listed.Count ? $"all {match.Listed.Count}" : $"{match.ExtrasFound} of the {match.Listed.Count}";
             Ui.Info($"Names from TheDiscDB: {match.Disc}. Found {found} extras it names.");
@@ -132,6 +141,7 @@ internal sealed partial class MainFlow
         {
             PlannedRole.Film => "[bold]The film[/]" + (title.Name.Length > 0 ? $" ({name})" : ""),
             PlannedRole.Version => $"[bold]Another cut:[/] {name}",
+            PlannedRole.Episode => $"[bold]{title.Episode?.Code}[/]" + (title.Name.Length > 0 ? $" {name}" : ""),
             _ when title.Renamed => name,
             _ => title.Match.Role switch
             {
@@ -185,6 +195,7 @@ internal sealed partial class MainFlow
         {
             PlannedRole.Film => "The film",
             PlannedRole.Version => $"Another cut: {title.Name}",
+            PlannedRole.Episode => $"{title.Episode?.Code} {title.Name}".TrimEnd(),
             _ when title.Renamed => title.Name,
             _ => title.Match.Role switch
             {
@@ -228,6 +239,11 @@ internal sealed partial class MainFlow
                 .Append(new Ui.Choice<PlannedTitle>("← Back", null)));
         if (title is null)
             return;
+        if (plan.IsTv)
+        {
+            EditTvTitle(plan, title);
+            return;
+        }
 
         // Kodi keeps every extra in one folder, so there's no folder to pick.
         var kinds = plan.Profile.Kinds;
@@ -295,7 +311,7 @@ internal sealed partial class MainFlow
             AnsiConsole.MarkupLine($"Save to  [bold]{Markup.Escape(plan.MovieFolder)}[/]");
             var next = Ui.Menu("Change it?", [
                 new Ui.Choice<string>("Keep this folder", null),
-                new Ui.Choice<string>("Change the film folder's name", "rename"),
+                new Ui.Choice<string>(plan.IsTv ? "Change the show folder's name" : "Change the film folder's name", "rename"),
                 new Ui.Choice<string>("Use a different library folder…", "library"),
                 new Ui.Choice<string>("Browse for any folder…", "browse"),
             ]);
@@ -303,11 +319,16 @@ internal sealed partial class MainFlow
             switch (next)
             {
                 case null:
-                    ReportAlreadySaved(plan, plan.UntickAlreadySaved());
+                    if (plan.IsTv)
+                        ReportEpisodesAlreadySaved(plan, plan.UntickAlreadySaved());
+                    else
+                        ReportAlreadySaved(plan, plan.UntickAlreadySaved());
                     return;
 
                 case "rename":
-                    Ui.Info($"The film's file is named after its folder, so {plan.Profile.Name} finds it: \"Title (Year)\".");
+                    Ui.Info(plan.IsTv
+                        ? $"Each episode's file starts with the show folder's name, so {plan.Profile.Name} finds it: \"Show (Year)\"."
+                        : $"The film's file is named after its folder, so {plan.Profile.Name} finds it: \"Title (Year)\".");
                     var parent = Path.GetDirectoryName(plan.MovieFolder) ?? plan.MovieFolder;
                     var typed = AnsiConsole.Prompt(new TextPrompt<string>("Folder name:").DefaultValue(Path.GetFileName(plan.MovieFolder)));
                     var safeName = FileNamer.ToSafeName(typed);
@@ -380,13 +401,23 @@ internal sealed partial class MainFlow
         Ui.Step("Ready to rip");
         var paths = plan.Paths();
         var tree = new Tree($"[bold]{Markup.Escape(Path.GetFileName(plan.MovieFolder))}/[/]").Guide(TreeGuide.Line);
-        foreach (var title in ticked.Where(t => t.Role != PlannedRole.Extra))
-            tree.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey]{Durations.Format(title.Title.Duration)}[/]");
-        // Two kinds can share a folder (Kodi keeps every extra in Extras).
-        foreach (var folder in ticked.Where(t => t.Role == PlannedRole.Extra).GroupBy(t => plan.Profile.ExtrasFolder(t.Kind)).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+        // Grouped by the folder each file goes in: the film beside its folder's extras folders, or
+        // a show's season folders (two kinds of extra can share a folder: Kodi keeps all in Extras).
+        foreach (var folder in ticked
+                     .GroupBy(t => Path.GetDirectoryName(Path.GetRelativePath(plan.MovieFolder, paths[t])) ?? "")
+                     .OrderBy(g => g.Key.Length > 0)
+                     .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var node = tree.AddNode($"{Markup.Escape(folder.Key)}/");
-            foreach (var title in folder)
+            var files = folder.OrderBy(t => t.Role).ThenBy(t => t.Episode?.Season).ThenBy(t => t.Episode?.Episode).ThenBy(t => t.Title.Index);
+            if (folder.Key.Length == 0)
+            {
+                foreach (var title in files)
+                    tree.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey]{Durations.Format(title.Title.Duration)}[/]");
+                continue;
+            }
+
+            var node = tree.AddNode($"{Markup.Escape(folder.Key.Replace('\\', '/'))}/");
+            foreach (var title in files)
                 node.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey]{Durations.Format(title.Title.Duration)}[/]");
         }
 

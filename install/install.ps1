@@ -4,8 +4,9 @@
 #
 # It downloads the Windows build from the GitHub release this script came with, checks it against
 # the release's SHA-256 checksums, puts discern.exe in %LOCALAPPDATA%\Programs\Discern and adds
-# that folder to your PATH, so `discern` works in PowerShell and Command Prompt. No administrator
-# rights are needed, and running it again updates Discern. To remove Discern, delete that folder.
+# that folder to your PATH, so `discern` works in PowerShell and Command Prompt. It also adds
+# Discern to the Start menu. No administrator rights are needed, and running it again updates
+# Discern. To remove Discern, delete that folder and the Start menu's Discern shortcut.
 #
 # The release workflow fills in the two values below. For testing, DISCERN_DOWNLOAD_URL can point
 # at a web address serving release files instead, and DISCERN_INSTALL_DIR at another install folder.
@@ -116,9 +117,32 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wP
             $env:Path = $env:Path.TrimEnd(';') + ';' + $installDir
         }
 
+        # A Start menu shortcut, for starting Discern without typing. It runs discern.exe through
+        # Command Prompt with /k, so the window stays open when Discern finishes and its last words
+        # can be read. It points at discern.exe by its path, which `discern --update` replaces in
+        # place. Saving it again on a second install updates the same shortcut. Discern still
+        # installs if this fails.
+        $shortcut = $null
+        try {
+            $programs = [Environment]::GetFolderPath('Programs')
+            if ($programs) {
+                $shortcut = Join-Path $programs 'Discern.lnk'
+                $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+                $link.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
+                $link.Arguments = '/s /k ""' + $exe + '" & echo. & echo Discern has finished. You can close this window."'
+                $link.WorkingDirectory = $env:USERPROFILE
+                $link.IconLocation = "$exe,0"
+                $link.Description = 'Rips discs with MakeMKV, then names and files every title'
+                $link.Save()
+            }
+        } catch {
+            $shortcut = $null
+        }
+
         Write-Host ''
         Write-Host "Discern $version is installed in $installDir."
         Write-Host 'Type discern to start it. Windows that were already open need closing and opening again first.'
+        if ($shortcut) { Write-Host 'Or start it from the Start menu: type Discern there.' }
 
         $makeMkv = @(${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ } |
             ForEach-Object { Join-Path $_ 'MakeMKV\makemkvcon64.exe' } | Where-Object { Test-Path $_ }

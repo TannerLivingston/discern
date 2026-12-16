@@ -111,7 +111,8 @@ jobs:
 
   # Installs the builds with the install scripts, through the same one-line commands people paste,
   # from a local web server that sends the files the way GitHub does. Each is run twice: the
-  # second run is an update and mustn't add Discern to PATH again.
+  # second run is an update and mustn't add Discern to PATH again, or make a second Mac launcher
+  # or Start menu shortcut.
   try-installers:
     name: Try the installer (${{ matrix.os }})
     needs: build
@@ -168,6 +169,30 @@ jobs:
             exit 1
           fi
 
+          # On a Mac, the installer also makes one launcher to double-click, which macOS won't block.
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            launcher="$HOME/Applications/Discern.command"
+            if [[ ! -f "$launcher" || ! -x "$launcher" ]]; then
+              echo "::error::$launcher isn't there, or can't be run."
+              exit 1
+            fi
+            launchers="$(find "$HOME/Applications" -maxdepth 1 -name 'Discern*' | wc -l | tr -d ' ')"
+            if [[ "$launchers" != 1 ]]; then
+              echo "::error::There are $launchers Discern launchers in ~/Applications, not 1."
+              exit 1
+            fi
+            if xattr -p com.apple.quarantine "$launcher" > /dev/null 2>&1; then
+              echo "::error::The launcher is quarantined, so macOS would block it."
+              exit 1
+            fi
+            shown="$("$launcher" --version < /dev/null)"
+            echo "The launcher runs Discern ${shown%%$'\n'*}"
+            if [[ "${shown%%$'\n'*}" != "$version" ]]; then
+              echo "::error::The launcher didn't run Discern $version."
+              exit 1
+            fi
+          fi
+
       - name: Install with irm | iex, then run discern in this window and a new one
         if: runner.os == 'Windows'
         shell: powershell
@@ -203,11 +228,75 @@ jobs:
           $listed = @($path -split ';' | Where-Object { $_.TrimEnd('\') -ieq $installDir })
           if ($listed.Count -ne 1) { throw "The installer put Discern on PATH $($listed.Count) times, not once." }
           if ($kindBefore -and (Get-Item HKCU:\Environment).GetValueKind('Path') -ne $kindBefore) { throw "The installer changed the PATH value's type." }
+
+          # The Start menu shortcut: one, and its command line starts the installed discern.exe.
+          $programs = [Environment]::GetFolderPath('Programs')
+          $shortcuts = @(Get-ChildItem -Path $programs -Filter 'Discern*.lnk')
+          if ($shortcuts.Count -ne 1) { throw "There are $($shortcuts.Count) Discern shortcuts in the Start menu, not 1." }
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $programs 'Discern.lnk'))
+          $exe = "`"$(Join-Path $installDir 'discern.exe')`""
+          if (-not $link.Arguments.Contains($exe)) { throw "The Start menu shortcut runs '$($link.TargetPath) $($link.Arguments)', not $exe." }
+          # Its command line, asking for the version, with nothing to type: Command Prompt's /k ends when its input does.
+          $empty = (New-TemporaryFile).FullName
+          $shown = (New-TemporaryFile).FullName
+          $process = Start-Process -FilePath $link.TargetPath -ArgumentList $link.Arguments.Replace($exe, "$exe --version") -RedirectStandardInput $empty -RedirectStandardOutput $shown -NoNewWindow -PassThru
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw "The Start menu shortcut's command didn't finish." }
+          $output = Get-Content -Path $shown -Raw
+          Write-Host "The Start menu shortcut shows: $output"
+          if ($output -notmatch [regex]::Escape($here)) { throw "The Start menu shortcut didn't start Discern $here." }
           Stop-Process -Id $server.Id
+
+  # Discern's Homebrew formula and winget manifests for this version, with the builds' checksums.
+  # They're attached to the draft release; nothing is sent to Homebrew or winget from here.
+  # homebrew-tap.yml puts the formula in the tap once the release is published, and
+  # docs/packaging.md says how to submit the manifests to winget. A run by hand makes them for a
+  # 0.0.0-dev version, as a check, and attaches them to the run.
+  packages:
+    name: Make the Homebrew and winget files
+    needs: build
+    runs-on: macos-latest # for brew style
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: discern-*
+          merge-multiple: true
+
+      - name: Make the formula and the manifests
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v0.0.0-dev.$GITHUB_RUN_NUMBER"
+          fi
+          (cd dist && shasum -a 256 -- *) > SHA256SUMS.txt
+          mkdir -p packages
+          packaging/homebrew/render-formula.sh "$GITHUB_REPOSITORY" "$tag" SHA256SUMS.txt > packages/homebrew-discern.rb
+          packaging/winget/make-manifests.sh "$GITHUB_REPOSITORY" "$tag" SHA256SUMS.txt winget
+          (cd winget && zip -r -X ../packages/winget-manifests.zip manifests)
+          cat packages/homebrew-discern.rb
+          find winget -type f -print -exec cat {} \;
+
+      # brew style checks a file as a formula when it's in a folder named Formula, as in a tap.
+      # A problem it finds is shown as a warning rather than stopping the release.
+      - name: Check the formula with brew style
+        continue-on-error: true
+        run: |
+          mkdir -p style/Formula
+          cp packages/homebrew-discern.rb style/Formula/discern.rb
+          brew style style/Formula/discern.rb
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packaging-files
+          path: packages/*
+          if-no-files-found: error
 
   release:
     name: Draft the release
-    needs: [build, try-installers]
+    needs: [build, try-installers, packages]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -220,6 +309,12 @@ jobs:
           path: dist
           pattern: discern-*
           merge-multiple: true
+
+      # The Homebrew formula and winget manifests, kept out of dist so they're not in SHA256SUMS.txt.
+      - uses: actions/download-artifact@v8
+        with:
+          name: packaging-files
+          path: packages
 
       # The install scripts download the builds from this release.
       - name: Add the install scripts
@@ -258,7 +353,7 @@ jobs:
           curl -fsSL __URL__/install.sh | sh
           ```
 
-          Then open a new Terminal window and type `discern`.
+          Then open a new Terminal window and type `discern`. On a Mac you can also double-click Discern.command in `~/Applications` (the Applications folder in your home folder), or drag it to the Dock.
 
           ### Windows
 
@@ -268,15 +363,15 @@ jobs:
           irm __URL__/install.ps1 | iex
           ```
 
-          Then type `discern`.
+          Then type `discern`, or start Discern from the Start menu.
 
           ### What the installer does
 
-          It downloads the build for your computer, checks it against `SHA256SUMS.txt`, and puts it in your own user folder, so no administrator password is needed: `~/.local/bin` on Mac and Linux, `%LOCALAPPDATA%\Programs\Discern` on Windows. It adds that folder to your PATH so typing `discern` works. When a newer version is out, Discern says so at the start: press U to update, or run `discern --update`. To remove Discern, delete it from that folder.
+          It downloads the build for your computer, checks it against `SHA256SUMS.txt`, and puts it in your own user folder, so no administrator password is needed: `~/.local/bin` on Mac and Linux, `%LOCALAPPDATA%\Programs\Discern` on Windows. It adds that folder to your PATH so typing `discern` works, and adds Discern.command to `~/Applications` on a Mac or a Discern shortcut to the Start menu on Windows. When a newer version is out, Discern says so at the start: press U to update, or run `discern --update`. To remove Discern, delete it from that folder, and the launcher or shortcut.
 
           ### Or download it yourself
 
-          Download the file for your computer below, unpack it, and run `discern`. macOS won't open a copy downloaded in a browser at first, because Discern isn't notarized by Apple: allow it in System Settings > Privacy & Security, with Open Anyway. Windows may say it protected your PC: choose More info, then Run anyway.
+          Download the file for your computer below, unpack it, and run `discern`. macOS won't open a copy downloaded in a browser at first, because Discern isn't notarized by Apple: allow it in System Settings > Privacy & Security, with Open Anyway. Windows may say it protected your PC: choose More info, then Run anyway. (`homebrew-discern.rb` and `winget-manifests.zip` are for the Homebrew and winget catalogues, not for installing by hand.)
           EOF
           sed -i "s|__URL__|$url|g" notes.md
 
@@ -288,7 +383,7 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             prerelease=(--prerelease)
           fi
-          gh release create "$GITHUB_REF_NAME" dist/* \
+          gh release create "$GITHUB_REF_NAME" dist/* packages/* \
             --repo "$GITHUB_REPOSITORY" \
             --draft \
             --verify-tag \

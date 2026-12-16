@@ -33,6 +33,12 @@ public sealed class AppSettings
     /// </summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>
+    /// Whether Discern suggests, after ripping a disc TheDiscDB doesn't know, adding it there.
+    /// "Don't ask again" sets it to false; set it back to true in settings.json to be asked again.
+    /// </summary>
+    public bool OfferTheDiscDbContributions { get; set; } = true;
+
     [JsonIgnore]
     public TrackLanguages TrackLanguages => TrackLanguages.Preferred(PreferredLanguages);
 

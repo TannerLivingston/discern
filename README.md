@@ -23,6 +23,7 @@ but nothing has been ripped from one yet. The app can:
 - find your disc and read its titles with MakeMKV
 - look the disc up on TheDiscDB by its fingerprint (the sizes of its video files), and name the film and every extra from its entry
 - for discs TheDiscDB doesn't know (or if you'd rather), search dvdcompare.net for the film while the disc is read, and rank the film's editions by how many of their extras are on your disc
+- after ripping a disc TheDiscDB doesn't know, offer to open TheDiscDB's site in your browser so you can add it there (nothing is sent from Discern)
 - show a checklist of the disc's titles, named and sorted into Jellyfin's folders, where you tick what to rip, rename, move or mark the film
 - rip the ticked titles straight into the film's folder on your NAS, checking each file's length before naming it, and never replacing a file that's already there; titles already in the folder, the film included, start unticked and are marked "already saved"
 - stop MakeMKV and delete unfinished files however it's closed (Ctrl+C, closing the window, logging out); after a force-quit, the next rip of that film offers to delete what was left

@@ -6,6 +6,7 @@ using Extras.Core.Matching;
 using Extras.Core.Output;
 using Extras.Core.Paths;
 using Extras.Core.Planning;
+using Extras.Core.Ripping;
 using Extras.Core.Settings;
 using Extras.Core.TheDiscDb;
 using Spectre.Console;
@@ -50,7 +51,8 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         MatchResult? match = null;
 
         // TheDiscDB first: if it knows this exact disc, it names every title.
-        if (await LookUpDiscAsync(drive, cancellationToken) is { } known)
+        var lookup = await LookUpDiscAsync(drive, cancellationToken);
+        if (lookup.Known is { } known)
         {
             disc = await WaitForScanAsync(scan, drive);
             if (disc is null)
@@ -106,7 +108,14 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
                 break;
         }
 
-        return await RipAsync(makeMkv, drive, plan, cancellationToken);
+        var ripped = await RipAsync(makeMkv, drive, plan, cancellationToken);
+
+        // A disc TheDiscDB said it doesn't have, now named and saved: worth adding there.
+        var saved = ripped.Outcomes.Any(o => o.Kind == RipOutcomeKind.Saved) || plan.Titles.Any(t => t.AlreadySaved);
+        if (lookup.NotInTheDiscDb && saved && !ripped.Stopped)
+            OfferContribution(settings);
+
+        return ripped.ExitCode;
     }
 
     private static readonly DvdRelease NoListing = new("No dvdcompare listing", [], []);

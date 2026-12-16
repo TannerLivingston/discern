@@ -12,7 +12,7 @@ namespace Extras.Core.Matching;
 /// <param name="Disc">The disc heading it appears under, e.g. "DISC ONE (Blu-ray)".</param>
 /// <param name="Section">The nearest untimed heading above it, e.g. "Extras (with Play All)" or "Start-up Trailers".</param>
 /// <param name="ParentTitle">For nested items (such as individual deleted scenes), the extra they belong to.</param>
-/// <param name="Kind">The kind of extra, when the source says (TheDiscDB marks deleted scenes and trailers); otherwise worked out from the names.</param>
+/// <param name="Kind">The kind of extra, when the source says (TheDiscDB marks deleted scenes, trailers, interviews and so on); otherwise worked out from the names.</param>
 public sealed record ListedExtra(
     string Title,
     string RawTitle,

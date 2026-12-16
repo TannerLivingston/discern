@@ -7,11 +7,20 @@ namespace Extras.Cli;
 internal sealed partial class MainFlow
 {
     /// <summary>
-    /// The first stop: looks this exact disc up on TheDiscDB by its fingerprint, which names
-    /// every title with nothing to search for. Returns the disc's entry when it's found and the
-    /// user wants its names, or null to find the film on dvdcompare instead.
+    /// What the TheDiscDB lookup found. <paramref name="Known"/>: the disc's entry, when it's found
+    /// and the user wants its names. <paramref name="NotInTheDiscDb"/>: TheDiscDB answered that it
+    /// doesn't have the disc, so the user could add it there after the rip.
     /// </summary>
-    private async Task<KnownDisc?> LookUpDiscAsync(OpticalDrive drive, CancellationToken cancellationToken)
+    private sealed record DiscLookup(KnownDisc? Known, bool NotInTheDiscDb);
+
+    private static readonly DiscLookup NothingFound = new(null, false);
+
+    /// <summary>
+    /// The first stop: looks this exact disc up on TheDiscDB by its fingerprint, which names
+    /// every title with nothing to search for. Without a usable entry, the film is found on
+    /// dvdcompare instead.
+    /// </summary>
+    private async Task<DiscLookup> LookUpDiscAsync(OpticalDrive drive, CancellationToken cancellationToken)
     {
         Ui.Step("Look the disc up on TheDiscDB");
 
@@ -20,7 +29,7 @@ internal sealed partial class MainFlow
         if (fingerprint is null)
         {
             Ui.Info("Couldn't read the disc's files to look it up, so you'll find the film on dvdcompare.net instead.");
-            return null;
+            return NothingFound;
         }
 
         IReadOnlyList<KnownDisc> found;
@@ -32,13 +41,13 @@ internal sealed partial class MainFlow
         catch (TheDiscDbException e)
         {
             Ui.Warning($"{e.Message} You'll find the film on dvdcompare.net instead.");
-            return null;
+            return NothingFound;
         }
 
         if (found.Count == 0)
         {
             Ui.Info("This disc isn't in TheDiscDB yet, so you'll find the film on dvdcompare.net instead.");
-            return null;
+            return new DiscLookup(null, NotInTheDiscDb: true);
         }
 
         var known = found.Count == 1
@@ -54,7 +63,7 @@ internal sealed partial class MainFlow
             Ui.Warning("TheDiscDB lists this as a TV series. For now the app lays discs out as films, so episodes are saved as extras.");
 
         AnsiConsole.MarkupLine("  Press [bold]Enter[/] to use its names, or [bold]D[/] to find the film on dvdcompare.net instead.");
-        return Ui.WaitForEnterOr(ConsoleKey.D) ? null : known;
+        return Ui.WaitForEnterOr(ConsoleKey.D) ? NothingFound : new DiscLookup(known, NotInTheDiscDb: false);
     }
 
     /// <summary>Finds where the disc is mounted and reads its fingerprint; null if it can't.</summary>

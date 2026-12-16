@@ -10,8 +10,11 @@ namespace Extras.Cli;
 
 internal sealed partial class MainFlow
 {
+    /// <summary>How the rip went: the exit code, each title's outcome, and whether the user stopped it.</summary>
+    private sealed record RipResult(int ExitCode, IReadOnlyList<RipOutcome> Outcomes, bool Stopped);
+
     /// <summary>Rips the ticked titles in disc order, then shows what was saved.</summary>
-    private async Task<int> RipAsync(MakeMkvClient makeMkv, OpticalDrive drive, RipPlan plan, CancellationToken cancellationToken)
+    private async Task<RipResult> RipAsync(MakeMkvClient makeMkv, OpticalDrive drive, RipPlan plan, CancellationToken cancellationToken)
     {
         Ui.Step("Ripping");
         using var awake = KeepAwake.Start();
@@ -31,7 +34,7 @@ internal sealed partial class MainFlow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Ui.Error($"Couldn't create {plan.MovieFolder}: {e.Message}");
-            return 1;
+            return new RipResult(1, [], false);
         }
 
         CleanUpEarlierRuns(writer);
@@ -114,7 +117,7 @@ internal sealed partial class MainFlow
         }
 
         ShowSummary(plan, ticked, outcomes, stopped);
-        return outcomes.Any(o => o.Kind == RipOutcomeKind.Failed) ? 1 : 0;
+        return new RipResult(outcomes.Any(o => o.Kind == RipOutcomeKind.Failed) ? 1 : 0, outcomes, stopped);
     }
 
     /// <summary>

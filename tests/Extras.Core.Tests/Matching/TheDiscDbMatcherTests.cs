@@ -190,6 +190,41 @@ public class TheDiscDbMatcherTests
     private static KnownDisc Known(params KnownTitle[] titles) =>
         new(new FilmTitle("Example", 2001, null), "Movie", "2020 Blu-ray", 1, "Blu-ray", "Blu-ray", "ABC", titles);
 
+    [Theory]
+    [InlineData("Featurette", ExtraKind.Featurettes)]
+    [InlineData("Interview", ExtraKind.Interviews)]
+    [InlineData("Scene", ExtraKind.Scenes)]
+    [InlineData("Short", ExtraKind.Shorts)]
+    [InlineData("Other", ExtraKind.Other)]
+    [InlineData("DeletedScene", ExtraKind.DeletedScenes)]
+    [InlineData("trailer", ExtraKind.Trailers)]
+    public void TheDiscDBs_types_go_in_their_Jellyfin_folders(string type, ExtraKind kind)
+    {
+        Assert.Equal(kind, TheDiscDbMatcher.KindFor(type));
+    }
+
+    [Theory]
+    [InlineData("Extra")]
+    [InlineData("Music")]
+    [InlineData("")]
+    public void A_plain_extra_is_sorted_by_its_name(string type)
+    {
+        Assert.Null(TheDiscDbMatcher.KindFor(type));
+    }
+
+    [Fact]
+    public void An_unnamed_title_of_a_newer_type_is_called_by_its_type()
+    {
+        var disc = Build.Disc(Build.Title(0, "1:40:00"), Build.Title(1, "0:06:00"));
+        var known = Known([Entry(0, "1:40:00", "00000.mpls", "MainMovie", "Example"), Entry(1, "0:06:00", "00001.mpls", "Interview", "")]);
+
+        var match = TheDiscDbMatcher.Match(disc, known)!;
+
+        var extra = match.Titles.Single(t => t.Title.Index == 1).Extra!;
+        Assert.Equal("Interview", extra.Title);
+        Assert.Equal(ExtraKind.Interviews, extra.Kind);
+    }
+
     private static KnownTitle Entry(int index, string duration, string sourceFile, string type, string name, long size = 0) =>
         new(index, sourceFile, "", TimeSpan.Parse(duration), size, type, name, null, null);
 }

@@ -165,22 +165,32 @@ public static class TheDiscDbMatcher
                 ? $"S{season:00}E{episode:00} {name}"
                 : $"Episode {entry.Episode} {name}";
 
-        var kind = entry.ItemType switch
-        {
-            _ when entry.ItemType.Equals(KnownTitle.DeletedSceneType, StringComparison.OrdinalIgnoreCase) => ExtraKind.DeletedScenes,
-            _ when entry.ItemType.Equals(KnownTitle.TrailerType, StringComparison.OrdinalIgnoreCase) => ExtraKind.Trailers,
-            _ when entry.ItemType.Equals(KnownTitle.EpisodeType, StringComparison.OrdinalIgnoreCase) => ExtraKind.Other,
-            _ => (ExtraKind?)null,
-        };
-
-        return new ListedExtra(FileNamer.ToSafeName(name), name, entry.Duration, 0, null, null, null, kind);
+        return new ListedExtra(FileNamer.ToSafeName(name), name, entry.Duration, 0, null, null, null, KindFor(entry.ItemType));
     }
 
-    private static string Fallback(KnownTitle entry) => entry.ItemType switch
+    /// <summary>
+    /// The Jellyfin folder for a TheDiscDB type, when the type says. Null for a plain "Extra" (and
+    /// "Music"), whose folder is worked out from its name.
+    /// </summary>
+    internal static ExtraKind? KindFor(string itemType)
     {
-        _ when entry.ItemType.Equals(KnownTitle.DeletedSceneType, StringComparison.OrdinalIgnoreCase) => "Deleted Scene",
-        _ when entry.ItemType.Equals(KnownTitle.TrailerType, StringComparison.OrdinalIgnoreCase) => "Trailer",
-        _ when entry.ItemType.Equals(KnownTitle.EpisodeType, StringComparison.OrdinalIgnoreCase) => "Episode",
-        _ => "Extra",
-    };
+        return itemType switch
+        {
+            _ when Is(KnownTitle.DeletedSceneType) => ExtraKind.DeletedScenes,
+            _ when Is(KnownTitle.TrailerType) => ExtraKind.Trailers,
+            _ when Is(KnownTitle.FeaturetteType) => ExtraKind.Featurettes,
+            _ when Is(KnownTitle.InterviewType) => ExtraKind.Interviews,
+            _ when Is(KnownTitle.SceneType) => ExtraKind.Scenes,
+            _ when Is(KnownTitle.ShortType) => ExtraKind.Shorts,
+            _ when Is(KnownTitle.EpisodeType) || Is(KnownTitle.OtherType) => ExtraKind.Other,
+            _ => null,
+        };
+
+        bool Is(string type) => itemType.Equals(type, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Fallback(KnownTitle entry) =>
+        entry.ItemType.Length == 0 || entry.ItemType.Equals(KnownTitle.MainMovieType, StringComparison.OrdinalIgnoreCase)
+            ? "Extra"
+            : KnownTitle.LabelFor(entry.ItemType);
 }

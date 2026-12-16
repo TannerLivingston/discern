@@ -81,7 +81,7 @@ public static partial class JellyfinLayout
         if (extra.IsStartupTrailer)
             return ExtraKind.Other;
 
-        // The source said what it is (TheDiscDB marks deleted scenes and trailers).
+        // The source said what it is (TheDiscDB marks deleted scenes, trailers, interviews and so on).
         if (extra.Kind is { } known)
             return known;
 

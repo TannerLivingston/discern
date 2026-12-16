@@ -1,7 +1,7 @@
 # Roadmap
 
 What comes after the current build ([PLAN.md](PLAN.md), Phases 1 and 2), roughly in order of value.
-Nothing here is started. (TheDiscDB lookup, once listed here, is now built: see PLAN.md.)
+Nothing here is started beyond a pointer to TheDiscDB's site, with more set aside below. (TheDiscDB lookup, once listed here, is now built: see PLAN.md.)
 
 ## Media-server profiles: Jellyfin, Plex, Emby, Kodi
 
@@ -52,37 +52,51 @@ each server's layout for specials and extras.
 ## Send confirmed names to TheDiscDB
 
 When a disc isn't in TheDiscDB yet, Discern names its titles another way (dvdcompare, or the
-user typing names), and the user confirms every name in the checklist before ripping. That's
-exactly what TheDiscDB is missing, so the app could offer to send it once the rip succeeds:
-"This disc isn't in TheDiscDB yet. Share these names so the next person gets them
-automatically?"
+user typing names), and the user confirms every name before ripping. That's exactly what
+TheDiscDB is missing for that disc.
 
-**What TheDiscDB needs for a disc** (from its data repository, `thediscdb/data`): MakeMKV's
-machine-readable scan of the disc (the same `TINFO`/`CINFO` lines Discern already saves to
-`makemkv-logs` for every scan), plus, for each title worth keeping, its type (main movie, extra,
-deleted scene, trailer) and its name. Discern has all of that once the checklist is confirmed.
+**Built so far (2026-12-15): a pointer to the site.** After ripping a disc TheDiscDB said it
+doesn't have, if at least one title is saved, Discern asks once: "Open TheDiscDB in your browser?"
+(Open it, Not now, or Don't ask again, which sets `OfferTheDiscDbContributions` to false). It says
+what the site needs (a GitHub account, the disc's case, the disc left in the drive) and opens
+thediscdb.com/contribute. The site does the rest; nothing is sent from Discern.
 
-**How it could work:**
+**Set aside until about March 2027.** A fuller version was built and set aside the same day. It
+listed each confirmed title with TheDiscDB's type and a readable name to identify it by on the
+site, showed the site's steps, and could save MakeMKV's log with the drive's name and the
+computer's paths taken out. Helping much more than opening the page depends on TheDiscDB, so it
+waits for the questions below.
 
-- Only ever with the user's say-so, asked once per disc after a successful rip, and never for a
-  disc TheDiscDB already knows.
-- Today TheDiscDB takes contributions through its website ("Scan your disc with MakeMKV, upload
-  the log, and label the titles"; it needs Chrome or Edge). It publishes no submission API that
-  I've found. So the first version would save a contribution folder (the scan log, the disc's
-  content hash, and the confirmed names as a ready-to-copy list) and open the contribute page,
-  saying which file to upload and pasting the names in the order the site asks for them.
-- If TheDiscDB offers a submission API later, send it directly instead, still asking first.
+**How TheDiscDB takes contributions** (from its source, `TheDiscDb/web`, and its live site, 2026-12-15):
 
-**To check before building:**
+- Disc-first, on the website. "Select a disc to get started" reads the disc in the browser
+  (Chrome and Edge directly, Safari and Firefox by picking the disc's folder), reading only the
+  files that describe its layout, and checks its fingerprint against the database. Then: find the
+  film on TMDB, sign in, fill in the release (UPC, release date and front cover are required),
+  name each title on "Identify Disc Items", add any other discs, and submit for review. The
+  new-release flow doesn't use a MakeMKV log.
+- **Signing in needs a GitHub account:** it's the live site's only sign-in. TheDiscDB's code also
+  supports Google and Microsoft sign-in, switched off. This is the biggest hurdle for most of
+  Discern's users.
+- Titles are named one at a time in a dialog, with no import. Nothing on the site can be filled
+  in from a link except the film search (`/contribute/movie?q=`), which skips the disc-first start.
+- **No API a third-party app can use on its own.** The contribution API needs the signed-in
+  browser session, and only TheDiscDB's admins issue API keys. The Engram app has its own route:
+  it sends the disc's data to `/api/engram`, and the user finishes at
+  `/contribute/engram/<release id>` with the titles already identified. But that route carries
+  each title's type, not its name, it's Engram's, and it's marked as due for API keys.
+- TheDiscDB's own audit (2026-10-30) found its browser scan lists about 97% of the titles that
+  contributors marked worth keeping in MakeMKV's logs, so a title Discern ripped may now and then
+  be missing from the identify page or look different there.
 
-- Whether TheDiscDB wants the scan with MakeMKV's minimum title length at 0. Its logs list
-  7-second clips, while Discern scans with `--minlength=10`, so a contribution might need a
-  second, quick scan.
-- How it records the release (edition, region, UPC) and the disc's position in the set, which
-  Discern doesn't ask about today.
-- Ask TheDiscDB's maintainers (`web@thediscdb.com`, or the TheDiscDb GitHub discussions)
-  whether app-assisted contributions are welcome and in what form, before shipping anything that
-  sends data.
+**When we come back to it:**
+
+- Ask TheDiscDB's maintainers (`web@thediscdb.com`) whether app-assisted contributions are
+  welcome; whether they'd turn on the Google and Microsoft sign-in their code already has; and
+  whether Discern could use a route like Engram's with a name per title (or have an API key, or a
+  way to paste a list into the identify page). With that, Discern could send the confirmed names,
+  only with the user's say-so, and open a link to a contribution ready to review and submit.
+- Try the disc-first flow on a real disc TheDiscDB doesn't have.
 
 ## Install with Homebrew and winget
 

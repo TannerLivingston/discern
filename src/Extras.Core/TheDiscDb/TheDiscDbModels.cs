@@ -35,7 +35,7 @@ public sealed record KnownDisc(
 /// <param name="Index">MakeMKV's title number for whoever added the disc. Not comparable with this scan's, which skips short titles.</param>
 /// <param name="SourceFile">The playlist or stream it plays, e.g. "00800.mpls": the same on every copy of the disc.</param>
 /// <param name="SegmentMap">The stream files it's made of, e.g. "138,140". MakeMKV ends long maps with "...".</param>
-/// <param name="ItemType">"MainMovie", "Extra", "DeletedScene", "Trailer", "Episode", or empty when nobody has said what it is.</param>
+/// <param name="ItemType">"MainMovie", "Extra", "DeletedScene", "Trailer", "Episode", one of the newer kinds (see <see cref="KnownTitle.Types"/>), or empty when nobody has said what it is.</param>
 /// <param name="Name">The title's name, e.g. "The E.T. Reunion"; empty for unnamed titles.</param>
 public sealed record KnownTitle(
     int Index,
@@ -53,6 +53,35 @@ public sealed record KnownTitle(
     public const string DeletedSceneType = "DeletedScene";
     public const string TrailerType = "Trailer";
     public const string EpisodeType = "Episode";
+    public const string FeaturetteType = "Featurette";
+    public const string InterviewType = "Interview";
+    public const string SceneType = "Scene";
+    public const string MusicType = "Music";
+    public const string ShortType = "Short";
+    public const string OtherType = "Other";
+
+    /// <summary>
+    /// Every type TheDiscDB's "Identify" menu offers, with the words it shows for each, in its
+    /// order (from TheDiscDB's IdentifyDiscItems page, December 2026).
+    /// </summary>
+    public static IReadOnlyList<(string Type, string Label)> Types { get; } =
+    [
+        (MainMovieType, "Main Movie"),
+        (EpisodeType, "Episode"),
+        (ExtraType, "Extra"),
+        (DeletedSceneType, "Deleted Scene"),
+        (TrailerType, "Trailer"),
+        (FeaturetteType, "Featurette"),
+        (InterviewType, "Interview"),
+        (SceneType, "Scene"),
+        (MusicType, "Music"),
+        (ShortType, "Short"),
+        (OtherType, "Other"),
+    ];
+
+    /// <summary>"Deleted Scene" for "DeletedScene": what TheDiscDB's site calls a type.</summary>
+    public static string LabelFor(string type) =>
+        Types.FirstOrDefault(t => t.Type.Equals(type, StringComparison.OrdinalIgnoreCase)).Label ?? type;
 
     /// <summary>Somebody has said what this title is.</summary>
     public bool IsNamed => ItemType.Length > 0;

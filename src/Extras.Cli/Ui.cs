@@ -129,6 +129,20 @@ internal static class Ui
         return NormalizePath(answer);
     }
 
+    /// <summary>Opens a web page in the user's browser. False if no browser could be started (e.g. over SSH).</summary>
+    public static bool OpenInBrowser(string url)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            return true;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException)
+        {
+            return false;
+        }
+    }
+
     public static string? NormalizePath(string? text) =>
         PathInput.Normalize(text, OperatingSystem.IsWindows(), AppPaths.HomeDirectory);
 }

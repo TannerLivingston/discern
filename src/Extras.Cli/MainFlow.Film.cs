@@ -85,7 +85,7 @@ internal sealed partial class MainFlow
     /// <summary>The film's name and year, typed, for the folder name.</summary>
     private static ChosenFilm AskForFilmName(string typed)
     {
-        Ui.Info("The film's folder is named \"Title (Year)\", which is how Jellyfin finds it.");
+        Ui.Info("The film's folder is named \"Title (Year)\", which is how media servers find it.");
         var text = AnsiConsole.Prompt(new TextPrompt<string>("Film title and year, e.g. Apollo 13 (1995):").DefaultValue(typed));
         var film = FilmTitle.Parse(text);
         Ui.Success(film.DisplayName);
@@ -97,7 +97,7 @@ internal sealed partial class MainFlow
     /// right edition is usually at the top. Returns <see cref="BackToSearch"/> if the user wants
     /// a different film, and null if they quit.
     /// </summary>
-    private async Task<DvdRelease?> PickReleaseAsync(ChosenFilm film, DiscInfo disc, CancellationToken cancellationToken)
+    private async Task<DvdRelease?> PickReleaseAsync(ChosenFilm film, DiscInfo disc, TimeSpan tolerance, CancellationToken cancellationToken)
     {
         Ui.Step("Pick your edition");
 
@@ -124,7 +124,7 @@ internal sealed partial class MainFlow
         }
 
         var scored = releases
-            .Select((release, order) => (Release: release, Match: TitleMatcher.Match(disc, release), Order: order))
+            .Select((release, order) => (Release: release, Match: TitleMatcher.Match(disc, release, tolerance), Order: order))
             .OrderByDescending(r => r.Match.ExtrasFound)
             .ThenBy(r => r.Order)
             .ToList();

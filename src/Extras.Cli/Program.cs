@@ -59,6 +59,10 @@ switch (command)
     case "--library":
         return flow.SwitchLibrary(settingsStore.Load()) is null ? 1 : 0;
 
+    case "--server":
+        flow.ChooseMediaServer(settingsStore.Load());
+        return 0;
+
     case "--pick-folder":
         // Tries the folder window on its own, without changing any settings.
         var picked = Ui.ChooseFolder("Pick any folder (nothing will be changed)", AppPaths.HomeDirectory);
@@ -79,14 +83,16 @@ void PrintHelp()
     Console.WriteLine($"""
         {Banner.AppName} {version}
         Rips a disc with MakeMKV, naming the film and its extras (from TheDiscDB when it
-        knows the disc, otherwise from dvdcompare.net), and lays them out the way Jellyfin
-        expects.
+        knows the disc, otherwise from dvdcompare.net), and lays them out the way your
+        media server expects: Jellyfin, Emby, Plex or Kodi.
 
         Usage:
           discern                    Start (asks everything step by step; at the start,
                                      F switches library folder, e.g. Movies or TV Shows,
-                                     and L chooses the languages to keep)
+                                     S changes media server, and L chooses the languages
+                                     to keep)
           discern --library          Switch library folder without starting
+          discern --server           Change media server without starting
           discern --update           Update Discern to the latest release
           discern --pick-folder      Try the folder window without changing anything
           discern --help             Show this help

@@ -24,6 +24,7 @@ public sealed partial class MakeMkvClient(IMakeMkvRunner runner, int minLengthSe
     private const int SegmentsMapAttribute = 26;
     private const int OutputFileAttribute = 27;
     private const int VideoSizeAttribute = 19;
+    private const int VideoFrameRateAttribute = 21;
     private const int NameAttribute = 2;
     private const int VolumeNameAttribute = 32;
     private const int LanguageCodeAttribute = 3;
@@ -122,6 +123,8 @@ public sealed partial class MakeMkvClient(IMakeMkvRunner runner, int minLengthSe
                     case "SINFO":
                         if (line.Int(2) == VideoSizeAttribute)
                             Title(line.Int(0)).VideoSize ??= line.Text(4);
+                        if (line.Int(2) == VideoFrameRateAttribute)
+                            Title(line.Int(0)).FrameRate ??= DiscTitle.ParseFrameRate(line.Text(4));
                         Title(line.Int(0)).SetTrack(line.Int(1), line.Int(2), line.Int(3), line.Text(4));
                         break;
                 }
@@ -329,6 +332,7 @@ public sealed partial class MakeMkvClient(IMakeMkvRunner runner, int minLengthSe
     {
         public int Index { get; } = index;
         public string? VideoSize { get; set; }
+        public double? FrameRate { get; set; }
         private TimeSpan _duration;
         private int _chapters;
         private long _size;
@@ -392,7 +396,7 @@ public sealed partial class MakeMkvClient(IMakeMkvRunner runner, int minLengthSe
         public DiscTitle Build() => new(Index, _duration, _chapters, _size, _source, _segments, _output, VideoSize,
             _tracks.Values.Where(t => t.Kind is not null)
                 .Select(t => new DiscTrack(t.Kind!.Value, t.LanguageCode, t.LanguageName, t.Description, t.BitsPerSecond, t.Flags))
-                .ToList());
+                .ToList()) { FrameRate = FrameRate };
 
         private sealed class TrackBuilder
         {

@@ -13,8 +13,11 @@ namespace Extras.Core.Matching;
 /// </summary>
 public static class TheDiscDbMatcher
 {
-    /// <summary>Both lengths come from MakeMKV, so they agree; this allows for rounding.</summary>
-    public static readonly TimeSpan Tolerance = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// Both lengths come from MakeMKV, so they agree; this allows for rounding. settings.json can
+    /// change it ("MatchToleranceSeconds", shared with <see cref="TitleMatcher"/>).
+    /// </summary>
+    public static readonly TimeSpan DefaultTolerance = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// The disc's titles, named from <paramref name="known"/>. Null when the entry doesn't line
@@ -22,10 +25,11 @@ public static class TheDiscDbMatcher
     /// and the film wasn't found. Then the names are better found another way.
     /// </summary>
     /// <param name="minimumLength">The scan's minimum title length: named titles shorter than this were never looked for, so they don't count as missing.</param>
-    public static MatchResult? Match(DiscInfo disc, KnownDisc known, TimeSpan minimumLength = default)
+    /// <param name="tolerance">How far apart two lengths may be and still be the same; <see cref="DefaultTolerance"/> if null.</param>
+    public static MatchResult? Match(DiscInfo disc, KnownDisc known, TimeSpan minimumLength = default, TimeSpan? tolerance = null)
     {
         var titles = disc.Titles;
-        var pairs = Pair(titles, known.Titles);
+        var pairs = Pair(titles, known.Titles, tolerance);
 
         if (!pairs.Values.Any(k => k.IsNamed))
             return null;
@@ -74,14 +78,15 @@ public static class TheDiscDbMatcher
     /// playlist and same size; same playlist and length; same size and length; same segments
     /// and length. Length alone is never enough, since discs carry many clips of the same length.
     /// </summary>
-    internal static Dictionary<int, KnownTitle> Pair(IReadOnlyList<DiscTitle> titles, IReadOnlyList<KnownTitle> known)
+    internal static Dictionary<int, KnownTitle> Pair(IReadOnlyList<DiscTitle> titles, IReadOnlyList<KnownTitle> known, TimeSpan? tolerance = null)
     {
+        var allowed = tolerance ?? DefaultTolerance;
         var candidates =
             from title in titles
             from entry in known
             let sameSource = entry.SourceFile.Length > 0 && title.SourceFile.Trim().Equals(entry.SourceFile.Trim(), StringComparison.OrdinalIgnoreCase)
             let sameSize = entry.SizeBytes > 0 && title.SizeBytes == entry.SizeBytes
-            let sameLength = (title.Duration - entry.Duration).Duration() <= Tolerance
+            let sameLength = (title.Duration - entry.Duration).Duration() <= allowed
             let strength = sameSource && sameSize ? 0
                 : sameSource && sameLength ? 1
                 : sameSize && sameLength ? 2
@@ -169,8 +174,8 @@ public static class TheDiscDbMatcher
     }
 
     /// <summary>
-    /// The Jellyfin folder for a TheDiscDB type, when the type says. Null for a plain "Extra" (and
-    /// "Music"), whose folder is worked out from its name.
+    /// The kind of extra for a TheDiscDB type, when the type says. Null for a plain "Extra" (and
+    /// "Music"), whose kind is worked out from its name.
     /// </summary>
     internal static ExtraKind? KindFor(string itemType)
     {

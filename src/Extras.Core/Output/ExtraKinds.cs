@@ -4,7 +4,9 @@ using System.Text.RegularExpressions;
 namespace Extras.Core.Output;
 
 /// <summary>
-/// Jellyfin's kinds of extra. Each lives in its own subfolder of the movie folder.
+/// Kinds of extra. Every media server files these a little differently: each
+/// <see cref="MediaServers.MediaServerProfile"/> says which folder each kind goes in, and where a
+/// kind it has no folder for goes instead.
 /// </summary>
 public enum ExtraKind
 {
@@ -20,27 +22,11 @@ public enum ExtraKind
 }
 
 /// <summary>
-/// Sorts extras into Jellyfin's extras folders. The folder names are the ones Jellyfin's own
-/// naming rules recognise (Emby.Naming/Common/NamingOptions.cs, VideoExtraRules).
+/// Suggests what kind of extra each title is, from its name. The same for every media server:
+/// the server's profile then decides which folder that kind goes in.
 /// </summary>
-public static partial class JellyfinLayout
+public static partial class ExtraClassifier
 {
-    public static IReadOnlyList<ExtraKind> AllKinds { get; } = Enum.GetValues<ExtraKind>();
-
-    public static string FolderName(ExtraKind kind) => kind switch
-    {
-        ExtraKind.BehindTheScenes => "behind the scenes",
-        ExtraKind.DeletedScenes => "deleted scenes",
-        ExtraKind.Featurettes => "featurettes",
-        ExtraKind.Interviews => "interviews",
-        ExtraKind.Scenes => "scenes",
-        ExtraKind.Shorts => "shorts",
-        ExtraKind.Trailers => "trailers",
-        ExtraKind.Clips => "clips",
-        ExtraKind.Other => "other",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
-    };
-
     [GeneratedRegex(@"\bdeleted\b|\bextended scenes?\b|\balternate (?:scenes?|endings?|openings?)\b|\bunused (?:scenes?|footage)\b", RegexOptions.IgnoreCase)]
     private static partial Regex DeletedScenes();
 

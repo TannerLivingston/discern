@@ -13,7 +13,14 @@ internal sealed partial class MainFlow
     /// <summary>How the rip went: the exit code, each title's outcome, and whether the user stopped it.</summary>
     private sealed record RipResult(int ExitCode, IReadOnlyList<RipOutcome> Outcomes, bool Stopped);
 
-    /// <summary>Rips the ticked titles in disc order, then shows what was saved.</summary>
+    /// <summary>Where ripping paused: the title it was about to rip, and why.</summary>
+    private sealed record Pause(PlannedTitle Title, DestinationReport Report);
+
+    /// <summary>
+    /// Rips the ticked titles in disc order, then shows what was saved. If the film's folder can't
+    /// be reached before a title, or the title won't fit, it pauses to ask. Titles that fail can be
+    /// tried again at the end.
+    /// </summary>
     private async Task<RipResult> RipAsync(MakeMkvClient makeMkv, OpticalDrive drive, RipPlan plan, CancellationToken cancellationToken)
     {
         Ui.Step("Ripping");
@@ -22,8 +29,7 @@ internal sealed partial class MainFlow
                 + (awake.Active ? " The computer won't go to sleep until it's done." : ""));
 
         var paths = plan.Paths();
-        var ticked = plan.Ticked.OrderBy(t => t.Title.Index).ToList();
-        var outcomes = new List<RipOutcome>();
+        var tally = new RipTally(plan.Ticked.OrderBy(t => t.Title.Index).ToList());
         var stopped = false;
 
         LibraryWriter writer;
@@ -42,73 +48,33 @@ internal sealed partial class MainFlow
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var whileRipping = Shutdown.WhileRipping(writer, stop.Cancel);
 
-        var session = new RipSession(makeMkv, drive.Index) { Languages = plan.Languages };
+        var session = new RipSession(makeMkv, drive.Index) { Languages = plan.Languages, Profile = plan.Profile };
         try
         {
-            await AnsiConsole.Progress()
-                .AutoClear(false)
-                .HideCompleted(false)
-                .Columns(
-                    new TaskDescriptionColumn { Alignment = Justify.Left },
-                    new ProgressBarColumn { Width = 24 },
-                    new PercentageColumn(),
-                    new TimeLeftColumn(),
-                    new SpinnerColumn())
-                .StartAsync(async context =>
+            // Questions can't be asked while the progress bars are showing, so they come between
+            // rounds of ripping. Ctrl+C at a question stops once it's answered.
+            IReadOnlyList<PlannedTitle> queue = tally.Titles;
+            while (queue.Count > 0 && !stop.IsCancellationRequested)
+            {
+                var pause = await RipTitlesAsync(session, writer, drive, plan, paths, queue, tally, stop.Token);
+                if (stop.IsCancellationRequested)
+                    break;
+
+                if (pause is null)
                 {
-                    var tasks = ticked
-                        .Select(t => (Title: t, Task: context.AddTask(Markup.Escape(Label(plan, paths, t)), autoStart: false, maxValue: 100)))
-                        .ToList();
+                    queue = OfferRetry(plan, paths, tally) ? tally.Failed : [];
+                    continue;
+                }
 
-                    foreach (var (title, task) in tasks)
-                    {
-                        if (stop.IsCancellationRequested)
-                        {
-                            stopped = true;
-                            break;
-                        }
+                var choice = AskWhilePaused(plan, paths, pause);
+                if (choice == "stop")
+                    stop.Cancel();
+                if (choice == "skip")
+                    tally.Skip(pause.Title);
+                queue = queue.SkipWhile(t => t != pause.Title).Skip(choice == "skip" ? 1 : 0).ToList();
+            }
 
-                        task.State.Update<bool>(TimeLeftColumn.Copying, _ => false);
-                        task.StartTask();
-                        var progress = new Ui.Callback<RipProgress>(p =>
-                        {
-                            task.State.Update<bool>(TimeLeftColumn.Copying, _ => p.Copying);
-                            task.State.Update<bool>(TimeLeftColumn.Waiting, _ => p.Stage == MakeMkvClient.WaitingForDriveStage);
-                            task.Value = p.Fraction * 100;
-                        });
-                        RipOutcome outcome;
-                        try
-                        {
-                            outcome = await session.RipAsync(
-                                writer, title, paths[title], plan.ReplaceExistingFilm && title.Role == PlannedRole.Film, progress, stop.Token);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            stopped = true;
-                            task.Description = $"[yellow]stopped[/] {Markup.Escape(Label(plan, paths, title))}";
-                            task.StopTask();
-                            break;
-                        }
-                        catch (MakeMkvException e)
-                        {
-                            outcome = new RipOutcome(title, RipOutcomeKind.Failed, null, e.Message);
-                        }
-
-                        runLog.Save($"rip-{drive.DiscName}-title{title.Title.Index}", session.LastOutput);
-                        outcomes.Add(outcome);
-
-                        var label = Markup.Escape(Label(plan, paths, title, outcome.Path));
-                        task.Description = outcome.Kind switch
-                        {
-                            RipOutcomeKind.Saved => $"[green]✓[/] {label}",
-                            RipOutcomeKind.SavedForChecking => $"[yellow]⚠[/] {label}",
-                            _ => $"[red]✗[/] {label}",
-                        };
-                        if (outcome.Kind != RipOutcomeKind.Failed)
-                            task.Value = 100;
-                        task.StopTask();
-                    }
-                });
+            stopped = stop.IsCancellationRequested;
         }
         finally
         {
@@ -116,8 +82,147 @@ internal sealed partial class MainFlow
             writer.Dispose();
         }
 
-        ShowSummary(plan, ticked, outcomes, stopped);
-        return new RipResult(outcomes.Any(o => o.Kind == RipOutcomeKind.Failed) ? 1 : 0, outcomes, stopped);
+        ShowSummary(plan, tally, stopped);
+        return new RipResult(tally.Failed.Count > 0 ? 1 : 0, tally.Outcomes, stopped);
+    }
+
+    /// <summary>
+    /// Rips <paramref name="titles"/> in order, with a progress bar each, and records each try in
+    /// <paramref name="tally"/>. Before each title it checks the film's folder can still be
+    /// reached and has room for it; if not, it stops there and returns the reason.
+    /// </summary>
+    private async Task<Pause?> RipTitlesAsync(
+        RipSession session,
+        LibraryWriter writer,
+        OpticalDrive drive,
+        RipPlan plan,
+        IReadOnlyDictionary<PlannedTitle, string> paths,
+        IReadOnlyList<PlannedTitle> titles,
+        RipTally tally,
+        CancellationToken stop)
+    {
+        Pause? pause = null;
+        await AnsiConsole.Progress()
+            .AutoClear(false)
+            .HideCompleted(false)
+            .Columns(
+                new TaskDescriptionColumn { Alignment = Justify.Left },
+                new ProgressBarColumn { Width = 24 },
+                new PercentageColumn(),
+                new TimeLeftColumn(),
+                new SpinnerColumn())
+            .StartAsync(async context =>
+            {
+                var tasks = titles
+                    .Select(t => (Title: t, Task: context.AddTask(Markup.Escape(Label(plan, paths, t)), autoStart: false, maxValue: 100)))
+                    .ToList();
+
+                foreach (var (title, task) in tasks)
+                {
+                    if (stop.IsCancellationRequested)
+                        break;
+
+                    // A NAS share that has dropped would make MakeMKV fail part way; a full one too.
+                    var report = Destination.Check(writer.MovieFolder, Destination.BytesNeeded([title.Title], plan.Languages));
+                    if (!report.Reachable || report.Space == SpaceVerdict.TooSmall)
+                    {
+                        task.Description = $"[yellow]paused[/] {Markup.Escape(Label(plan, paths, title))}";
+                        pause = new Pause(title, report);
+                        break;
+                    }
+
+                    task.State.Update<bool>(TimeLeftColumn.Copying, _ => false);
+                    task.StartTask();
+                    var progress = new Ui.Callback<RipProgress>(p =>
+                    {
+                        task.State.Update<bool>(TimeLeftColumn.Copying, _ => p.Copying);
+                        task.State.Update<bool>(TimeLeftColumn.Waiting, _ => p.Stage == MakeMkvClient.WaitingForDriveStage);
+                        task.Value = p.Fraction * 100;
+                    });
+                    RipOutcome outcome;
+                    try
+                    {
+                        outcome = await session.RipAsync(
+                            writer, title, paths[title], plan.ReplaceExistingFilm && title.Role == PlannedRole.Film, progress, stop);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        task.Description = $"[yellow]stopped[/] {Markup.Escape(Label(plan, paths, title))}";
+                        task.StopTask();
+                        break;
+                    }
+                    catch (MakeMkvException e)
+                    {
+                        outcome = new RipOutcome(title, RipOutcomeKind.Failed, null, e.Message);
+                    }
+
+                    runLog.Save($"rip-{drive.DiscName}-title{title.Title.Index}", session.LastOutput);
+                    tally.Record(outcome);
+
+                    var label = Markup.Escape(Label(plan, paths, title, outcome.Path));
+                    task.Description = outcome.Kind switch
+                    {
+                        RipOutcomeKind.Saved => $"[green]✓[/] {label}",
+                        RipOutcomeKind.SavedForChecking => $"[yellow]⚠[/] {label}",
+                        _ => $"[red]✗[/] {label}",
+                    };
+                    if (outcome.Kind != RipOutcomeKind.Failed)
+                        task.Value = 100;
+                    task.StopTask();
+                }
+            });
+
+        return pause;
+    }
+
+    /// <summary>
+    /// Ripping paused before a title because the film's folder can't be reached or the title won't
+    /// fit. Returns "retry", "skip" or "stop".
+    /// </summary>
+    private static string AskWhilePaused(RipPlan plan, IReadOnlyDictionary<PlannedTitle, string> paths, Pause pause)
+    {
+        var name = Path.GetFileNameWithoutExtension(paths[pause.Title]);
+        var report = pause.Report;
+        if (!report.Reachable)
+        {
+            Ui.Warning($"Paused before \"{name}\": can't reach {LibraryFolderOf(plan)}. The NAS may have disconnected.");
+            Ui.Info("Connect the share again (in Finder or File Explorer), then choose Try again.");
+        }
+        else
+        {
+            Ui.Warning($"Paused before \"{name}\": it needs about {Ui.Size(report.BytesNeeded)}, and there's only {Ui.Size(report.BytesFree ?? 0)} free.");
+            Ui.Info("Free up some space there, then choose Try again. Or skip it: smaller titles may still fit.");
+        }
+
+        return Ui.Menu("What now?", [
+            new Ui.Choice<string>("Try again", "retry"),
+            new Ui.Choice<string>("Skip this title", "skip"),
+            new Ui.Choice<string>("Stop ripping", "stop"),
+        ])!;
+    }
+
+    /// <summary>
+    /// Lists the titles that weren't saved, with MakeMKV's reason, and offers to rip them again.
+    /// Returns true to try again. Titles already saved are never ripped again.
+    /// </summary>
+    private static bool OfferRetry(RipPlan plan, IReadOnlyDictionary<PlannedTitle, string> paths, RipTally tally)
+    {
+        var failed = tally.Failed;
+        if (failed.Count == 0)
+            return false;
+
+        AnsiConsole.WriteLine();
+        Ui.Warning(failed.Count == 1 ? "1 title wasn't saved:" : $"{failed.Count} titles weren't saved:");
+        foreach (var title in failed)
+        {
+            var reason = tally.OutcomeOf(title)?.Message is { } message ? $": [grey]{Markup.Escape(message)}[/]" : "";
+            AnsiConsole.MarkupLine($"  #{title.Title.Index} {Markup.Escape(Path.GetFileNameWithoutExtension(paths[title]))}{reason}");
+        }
+
+        return Ui.Menu("Try again?", [
+            new Ui.Choice<string>(failed.Count == 1 ? "Try it again" : "Try them again", "retry"),
+            new Ui.Choice<string>(failed.Count == 1 ? "Leave it" : "Leave them", null),
+        ]) == "retry";
     }
 
     /// <summary>
@@ -199,7 +304,7 @@ internal sealed partial class MainFlow
         return $"{Durations.Format(title.Title.Duration),7}  {name}";
     }
 
-    private void ShowSummary(RipPlan plan, IReadOnlyList<PlannedTitle> ticked, IReadOnlyList<RipOutcome> outcomes, bool stopped)
+    private void ShowSummary(RipPlan plan, RipTally tally, bool stopped)
     {
         Ui.Step(stopped ? "Stopped" : "Done");
 
@@ -207,9 +312,9 @@ internal sealed partial class MainFlow
             .AddColumn(new TableColumn("#").RightAligned())
             .AddColumn("Result");
 
-        foreach (var title in ticked)
+        foreach (var title in tally.Titles)
         {
-            var outcome = outcomes.FirstOrDefault(o => o.Title == title);
+            var outcome = tally.OutcomeOf(title);
             var path = outcome?.Path is { } saved ? Markup.Escape(Path.GetRelativePath(plan.MovieFolder, saved)) : "";
             var message = outcome?.Message is { } text ? $"\n[grey]{Markup.Escape(text)}[/]" : "";
             var result = outcome?.Kind switch
@@ -217,6 +322,7 @@ internal sealed partial class MainFlow
                 RipOutcomeKind.Saved => $"[green]✓[/] {path}{message}",
                 RipOutcomeKind.SavedForChecking => $"[yellow]⚠[/] {path}{message}",
                 RipOutcomeKind.Failed => $"[red]✗ Not saved[/]{message}",
+                _ when tally.WasSkipped(title) => "[grey]· Skipped[/]",
                 _ => "[grey]· Not ripped[/]",
             };
             table.AddRow(new Text(title.Title.Index.ToString()), new Markup(result));
@@ -224,11 +330,12 @@ internal sealed partial class MainFlow
 
         AnsiConsole.Write(table);
 
-        var savedCount = outcomes.Count(o => o.Kind != RipOutcomeKind.Failed);
+        var savedCount = tally.SavedCount;
+        var failed = tally.Failed.Count > 0;
         Ui.Success($"Saved {savedCount} file{(savedCount == 1 ? "" : "s")} in {plan.MovieFolder}");
-        if (outcomes.Any(o => o.Kind == RipOutcomeKind.Failed))
+        if (failed)
             Ui.Info($"MakeMKV's output for each title is in {runLog.Directory}");
-        if (outcomes.Any(o => o.Kind == RipOutcomeKind.Failed) || stopped)
+        if (failed || stopped || tally.Titles.Any(tally.WasSkipped))
             Ui.Info("Run the app again to rip what's missing: titles already saved are unticked automatically.");
     }
 }

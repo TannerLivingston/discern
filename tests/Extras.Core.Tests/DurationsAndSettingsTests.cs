@@ -1,3 +1,4 @@
+using Extras.Core.Output.MediaServers;
 using Extras.Core.Settings;
 
 namespace Extras.Core.Tests;
@@ -79,6 +80,51 @@ public sealed class SettingsStoreTests : IDisposable
         var loaded = store.Load();
         Assert.Equal("/Volumes/media/TV Shows", loaded.LibraryFolder);
         Assert.Equal(["/Volumes/media/TV Shows", "/Volumes/media/Movies"], loaded.RecentLibraryFolders);
+    }
+
+    [Fact]
+    public void The_media_server_is_saved_by_name()
+    {
+        var store = new SettingsStore(_directory);
+        store.Save(new AppSettings { MediaServer = MediaServer.Plex });
+
+        Assert.Contains("\"MediaServer\": \"Plex\"", File.ReadAllText(store.FilePath));
+        var loaded = store.Load();
+        Assert.Equal(MediaServer.Plex, loaded.MediaServer);
+        Assert.Same(MediaServerProfile.Plex, loaded.MediaServerProfile);
+    }
+
+    [Fact]
+    public void Settings_from_before_media_servers_have_none_chosen_and_are_laid_out_for_Jellyfin()
+    {
+        Directory.CreateDirectory(_directory);
+        var store = new SettingsStore(_directory);
+        File.WriteAllText(store.FilePath, """{ "LibraryFolder": "/Volumes/media/Movies", "RecentLibraryFolders": ["/Volumes/media/Movies"] }""");
+
+        var loaded = store.Load();
+
+        Assert.Null(loaded.MediaServer);
+        Assert.Same(MediaServerProfile.Jellyfin, loaded.MediaServerProfile);
+    }
+
+    [Theory]
+    [InlineData("\"kodi\"", MediaServer.Kodi)]
+    [InlineData("\"Infuse\"", null)]
+    [InlineData("\"2\"", null)]
+    [InlineData("\"Emby, Plex\"", null)]
+    [InlineData("{ \"Name\": \"Plex\" }", null)]
+    [InlineData("2", null)]
+    [InlineData("null", null)]
+    public void An_unknown_media_server_counts_as_not_chosen_without_losing_other_settings(string json, MediaServer? expected)
+    {
+        Directory.CreateDirectory(_directory);
+        var store = new SettingsStore(_directory);
+        File.WriteAllText(store.FilePath, $$"""{ "LibraryFolder": "/Volumes/media/Movies", "MediaServer": {{json}} }""");
+
+        var loaded = store.Load();
+
+        Assert.Equal(expected, loaded.MediaServer);
+        Assert.Equal("/Volumes/media/Movies", loaded.LibraryFolder);
     }
 
     [Fact]

@@ -244,7 +244,7 @@ internal sealed partial class MainFlow
         }
 
         foreach (var file in leftovers.SelectMany(l => l.SetAside))
-            Ui.Warning($"An earlier replace of the film didn't finish, and the old film is still set aside at {file}. Check it, and move it back if you want it.");
+            Ui.Warning($"An earlier run stopped part way, and a file is still set aside at {file}: an old film being replaced, or a file being moved in. Check it, and move it back if you want it.");
 
         var stale = leftovers.Where(l => !l.MayBeInUse).ToList();
         var files = stale.Sum(l => l.Files.Count);

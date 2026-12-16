@@ -16,6 +16,7 @@ internal sealed partial class MainFlow
     private bool Review(AppSettings settings, RipPlan plan)
     {
         var showShort = false;
+        var words = ChecklistWords.For(plan);
 
         while (true)
         {
@@ -25,15 +26,15 @@ internal sealed partial class MainFlow
             var hidden = plan.Titles.Count(t => IsHiddenShortTitle(t, showShort: false));
             var choices = new List<Ui.Choice<string>>();
             if (ticked > 0)
-                choices.Add(new($"Rip the {ticked} ticked title{(ticked == 1 ? "" : "s")} ({Ui.Size(plan.TickedBytes)})", "rip"));
-            choices.Add(new("Choose which titles to rip…", "choose"));
-            choices.Add(new("Rename a title, change its folder, or mark the film…", "edit"));
+                choices.Add(new(words.GoAhead(ticked, Ui.Size(plan.TickedBytes)), "rip"));
+            choices.Add(new(words.ChooseTitles, "choose"));
+            choices.Add(new(words.EditTitle, "edit"));
             if (hidden > 0)
                 choices.Add(new(showShort ? "Hide the short unidentified titles" : $"Show {hidden} short unidentified title{(hidden == 1 ? "" : "s")}", "short"));
             if (LanguagesOnDisc(plan) is var (audio, subtitles) && audio.Count + subtitles.Count > 0)
                 choices.Add(new($"Audio and subtitle languages… ({LanguagesSummary(plan)})", "languages"));
             choices.Add(new("Change where it's saved…", "destination"));
-            choices.Add(new("Quit without ripping", "quit"));
+            choices.Add(new(words.Quit, "quit"));
 
             switch (Ui.Menu("What next?", choices))
             {
@@ -69,12 +70,13 @@ internal sealed partial class MainFlow
 
     private static void ShowChecklist(RipPlan plan, bool showShort)
     {
-        Ui.Step("What's on the disc", Ui.Stage.Titles);
+        var words = ChecklistWords.For(plan);
+        Ui.Step(words.ChecklistStep, Ui.Stage.Titles);
         AnsiConsole.MarkupLine($"Saving to [bold]{Markup.Escape(plan.MovieFolder)}[/]");
 
         var match = plan.MatchResult;
         if (match.PalAdjusted)
-            Ui.Info("This is a PAL disc, which plays about 4% faster, so dvdcompare's running times were shortened to match.");
+            Ui.Info(words.Pal);
         if (match.Source == NameSource.TheDiscDb)
         {
             var found = match.ExtrasFound == match.Listed.Count ? $"all {match.Listed.Count}" : $"{match.ExtrasFound} of the {match.Listed.Count}";
@@ -90,15 +92,15 @@ internal sealed partial class MainFlow
         AnsiConsole.Write(ChecklistTable(plan, paths, visible));
 
         foreach (var title in visible.Where(t => t.Match.Note is not null && (t.Ticked || t.Match.Role != TitleRole.Unknown)))
-            Ui.Note($"#{title.Title.Index}", title.Match.Note!);
+            Ui.Note(words.Reference(title), title.Match.Note!);
         if (visible.Any(t => t.Ticked && t.NameNeedsChecking))
             AnsiConsole.Write(Widgets.Marked("[yellow]⚠[/]", "dvdcompare lost some letters in these names (accents, curly apostrophes). Use Rename to fix them."));
         if (visible.Any(t => t.Ticked && t.Match.Uncertain))
-            AnsiConsole.Write(Widgets.Marked("[yellow]?[/]", "Another title or extra has nearly the same length, so these could be swapped. Check them after ripping."));
+            AnsiConsole.Write(Widgets.Marked("[yellow]?[/]", $"Another title or extra has nearly the same length, so these could be swapped. {words.CheckAfterwards}"));
         if (match.NotFound.Count > 0)
         {
             var names = string.Join(", ", match.NotFound.Take(6).Select(e => e.Title));
-            var listed = match.Source == NameSource.TheDiscDb ? "Named by TheDiscDB but not found on this disc" : "Listed but not on this disc by length";
+            var listed = match.Source == NameSource.TheDiscDb ? $"Named by TheDiscDB but not found {words.WhereFound}" : $"Listed but not {words.WhereFound} by length";
             Ui.Info($"{listed} ({match.NotFound.Count}): {names}{(match.NotFound.Count > 6 ? ", …" : "")}");
         }
 
@@ -116,6 +118,7 @@ internal sealed partial class MainFlow
     /// </summary>
     private static Table ChecklistTable(RipPlan plan, IReadOnlyDictionary<PlannedTitle, string> paths, IReadOnlyList<PlannedTitle> visible)
     {
+        var words = ChecklistWords.For(plan);
         var rows = visible.Select(t => (
             Title: t,
             What: DescribeMarkup(t),
@@ -123,11 +126,12 @@ internal sealed partial class MainFlow
 
         // Two text columns plus "#", "Rip", "Length", and each column's border and padding.
         var widest = rows.Count == 0 ? 0 : rows.Max(r => Markup.Remove(r.What).Length) + rows.Max(r => r.Saved.Length);
-        var sideBySide = AnsiConsole.Profile.Width >= 110 || widest + 4 + 3 + 7 + 16 <= AnsiConsole.Profile.Width;
+        var numberWidth = rows.Count == 0 ? 1 : rows.Max(r => words.Number(r.Title).Length);
+        var sideBySide = AnsiConsole.Profile.Width >= 110 || widest + numberWidth + 3 + 3 + 7 + 16 <= AnsiConsole.Profile.Width;
 
         var table = new Table().Border(TableBorder.Rounded).BorderStyle(Theme.MutedStyle)
-            .AddColumn(new TableColumn("[bold]#[/]").RightAligned())
-            .AddColumn(new TableColumn("[bold]Rip[/]").Centered())
+            .AddColumn(plan.FromFiles ? new TableColumn($"[bold]{words.NumberColumn}[/]") : new TableColumn($"[bold]{words.NumberColumn}[/]").RightAligned())
+            .AddColumn(new TableColumn($"[bold]{words.TickColumn}[/]").Centered())
             .AddColumn(new TableColumn("[bold]Length[/]").RightAligned());
         if (sideBySide)
             table.AddColumn("[bold]What it is[/]").AddColumn("[bold]Saved as[/]");
@@ -140,7 +144,7 @@ internal sealed partial class MainFlow
             var savedMarkup = muted ? $"[{Theme.Muted}]{Markup.Escape(saved)}[/]" : Theme.PathMarkup(saved, boldLeaf: false);
             var cells = new List<IRenderable>
             {
-                new Markup(muted ? $"[{Theme.Muted}]{title.Title.Index}[/]" : title.Title.Index.ToString()),
+                new Markup(muted ? $"[{Theme.Muted}]{Markup.Escape(words.Number(title))}[/]" : Markup.Escape(words.Number(title))),
                 new Markup(title.Ticked ? $"[{Theme.Ok} bold]✓[/]" : $"[{Theme.Muted}]·[/]"),
                 new Markup(muted ? $"[{Theme.Muted}]{Durations.Format(title.Title.Duration)}[/]" : Durations.Format(title.Title.Duration)),
             };
@@ -230,7 +234,8 @@ internal sealed partial class MainFlow
             },
         };
         var saved = title.AlreadySaved ? "  (already saved)" : "";
-        return $"#{title.Title.Index,-3} {Durations.Format(title.Title.Duration),8}  {what}  →  {Path.GetRelativePath(plan.MovieFolder, paths[title])}{saved}";
+        var number = plan.FromFiles ? title.Title.OutputFileName : $"#{title.Title.Index,-3}";
+        return $"{number} {Durations.Format(title.Title.Duration),8}  {what}  →  {Path.GetRelativePath(plan.MovieFolder, paths[title])}{saved}";
     }
 
     private static void ChooseTitles(RipPlan plan, bool showShort)
@@ -238,7 +243,7 @@ internal sealed partial class MainFlow
         var paths = plan.Paths();
         var visible = VisibleTitles(plan, showShort);
         var prompt = Ui.TickList<PlannedTitle>()
-            .Title("Which titles should be ripped?")
+            .Title(ChecklistWords.For(plan).ChooseTitlesPrompt)
             .NotRequired()
             .PageSize(20)
             .MoreChoicesText("[grey50](more below: use the arrow keys)[/]")
@@ -256,8 +261,9 @@ internal sealed partial class MainFlow
     private static void EditTitle(RipPlan plan, bool showShort)
     {
         var paths = plan.Paths();
+        var words = ChecklistWords.For(plan);
         var title = Ui.Menu(
-            "Which title?",
+            words.WhichTitle,
             VisibleTitles(plan, showShort)
                 .Select(t => new Ui.Choice<PlannedTitle>(ChoiceLabel(plan, paths, t), t))
                 .Append(new Ui.Choice<PlannedTitle>("← Back", null)));
@@ -266,7 +272,7 @@ internal sealed partial class MainFlow
 
         // Kodi keeps every extra in one folder, so there's no folder to pick.
         var kinds = plan.Profile.Kinds;
-        var actions = new List<Ui.Choice<string>> { new(title.Ticked ? "Don't rip it" : "Rip it", "toggle") };
+        var actions = new List<Ui.Choice<string>> { new(title.Ticked ? words.Untick : words.Tick, "toggle") };
         if (title.Role != PlannedRole.Film)
             actions.Add(new("Rename it…", "rename"));
         if (title.Role == PlannedRole.Extra && kinds.Count > 1)
@@ -279,7 +285,8 @@ internal sealed partial class MainFlow
             actions.Add(kinds.Count > 1 ? new("This is an extra…", "folder") : new("This is an extra", "folder"));
         actions.Add(new("← Back", null));
 
-        switch (Ui.Menu($"Title {title.Title.Index} ({Durations.Format(title.Title.Duration)}):", actions))
+        var which = plan.FromFiles ? title.Title.OutputFileName : $"Title {title.Title.Index}";
+        switch (Ui.Menu($"{which} ({Durations.Format(title.Title.Duration)}):", actions))
         {
             case "toggle":
                 title.Ticked = !title.Ticked;
@@ -379,8 +386,9 @@ internal sealed partial class MainFlow
 
         Ui.Step("The film is already saved");
         Ui.Warning($"{file} is already in {plan.MovieFolder}.");
-        switch (Ui.Menu("What should happen to this disc's copy?", [
-                    new Ui.Choice<string>("Don't rip the film; keep the one that's there", "skip"),
+        var words = ChecklistWords.For(plan);
+        switch (Ui.Menu(words.FilmAlreadySavedQuestion, [
+                    new Ui.Choice<string>(words.SkipFilm, "skip"),
                     new Ui.Choice<string>($"Keep both: save this one as \"{plan.Profile.VersionName(Path.GetFileNameWithoutExtension(file), label)}.mkv\" ({plan.Profile.KeepBothNote})", "both"),
                     new Ui.Choice<string>("Replace the one that's there", "replace"),
                     new Ui.Choice<string>("← Back to the list", null),
@@ -412,7 +420,8 @@ internal sealed partial class MainFlow
             return false;
         }
 
-        Ui.Step("Ready to rip", Ui.Stage.Titles);
+        var words = ChecklistWords.For(plan);
+        Ui.Step(words.ConfirmStep, Ui.Stage.Titles);
         var paths = plan.Paths();
         var tree = new Tree(Theme.PathMarkup(plan.MovieFolder + Path.DirectorySeparatorChar)).Guide(TreeGuide.Line).Style(Theme.MutedStyle);
         foreach (var title in ticked.Where(t => t.Role != PlannedRole.Extra))
@@ -425,14 +434,21 @@ internal sealed partial class MainFlow
                 node.AddNode($"{Markup.Escape(Path.GetFileName(paths[title]))}  [grey50]{Durations.Format(title.Title.Duration)}[/]");
         }
 
-        AnsiConsole.Write(ConfirmCard(tree, $"{ticked.Count} title{(ticked.Count == 1 ? "" : "s")}, about {Ui.Size(plan.TickedBytes)}, written straight to this folder."));
-        ShowLanguages(plan);
-        Ui.Info("MakeMKV reads the disc's layout again before each title, so each one starts with a short pause.");
+        if (plan.FromFiles)
+        {
+            AnsiConsole.Write(ConfirmCard(tree, $"{words.Count(ticked.Count)}, {Ui.Size(plan.TickedBytes)}, moved to this folder and renamed. Unticked files stay where they are."));
+        }
+        else
+        {
+            AnsiConsole.Write(ConfirmCard(tree, $"{ticked.Count} title{(ticked.Count == 1 ? "" : "s")}, about {Ui.Size(plan.TickedBytes)}, written straight to this folder."));
+            ShowLanguages(plan);
+            Ui.Info("MakeMKV reads the disc's layout again before each title, so each one starts with a short pause.");
+        }
         if (plan.ReplaceExistingFilm && plan.Film is { Ticked: true })
             Ui.Warning("The film already in the folder will be replaced.");
 
         return Ui.Menu("Start?", [
-            new Ui.Choice<string>("Start ripping", "start"),
+            new Ui.Choice<string>(words.Start, "start"),
             new Ui.Choice<string>("← Back to the list", null),
         ]) == "start";
     }

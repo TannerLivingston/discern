@@ -23,13 +23,20 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
     /// <summary>Set when Discern updated itself from the start screen, so it ends there.</summary>
     private bool _updated;
 
-    public async Task<int> RunAsync(CancellationToken cancellationToken)
+    /// <summary>Set for <c>--rename</c>, or when R was pressed at the start: name files ripped earlier instead of a disc.</summary>
+    private bool _renaming;
+
+    /// <param name="rename">Start with files ripped earlier (<c>--rename</c>) rather than a disc.</param>
+    public async Task<int> RunAsync(CancellationToken cancellationToken, bool rename = false)
     {
         var settings = settingsStore.Load();
+        _renaming = rename;
 
         var library = ChooseLibrary(settings);
         if (library is null)
             return _updated ? 0 : 1;
+        if (_renaming)
+            return await RenameAsync(settings, library, cancellationToken);
 
         var makeMkvPath = MakeMkvLocator.Find(settings.MakeMkvPath);
         if (makeMkvPath is null)
@@ -175,12 +182,22 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             Ui.Success(PreferredLanguagesText(settings));
             AnsiConsole.WriteLine();
             Ui.Keys($"Press {Ui.Key("Enter")} to continue, {Ui.Key("F")} to change library folder, {Ui.Key("S")} to change media server, or {Ui.Key("L")} to choose languages.");
+            if (!_renaming)
+                Ui.Keys($"Or press {Ui.Key("R")} to name files you've already ripped with the MakeMKV app.");
             if (updates.CanInstall)
                 Ui.Keys($"Or press {Ui.Key("U")} to update to Discern {Markup.Escape(updates.Available!.Version)}.");
 
-            switch (Ui.WaitForEnterOrAny(updates.CanInstall ? [ConsoleKey.F, ConsoleKey.S, ConsoleKey.L, ConsoleKey.U] : [ConsoleKey.F, ConsoleKey.S, ConsoleKey.L]))
+            var keys = new List<ConsoleKey> { ConsoleKey.F, ConsoleKey.S, ConsoleKey.L };
+            if (!_renaming)
+                keys.Add(ConsoleKey.R);
+            if (updates.CanInstall)
+                keys.Add(ConsoleKey.U);
+            switch (Ui.WaitForEnterOrAny([.. keys]))
             {
                 case null:
+                    return current;
+                case ConsoleKey.R:
+                    _renaming = true;
                     return current;
                 case ConsoleKey.S:
                     ChooseMediaServer(settings);

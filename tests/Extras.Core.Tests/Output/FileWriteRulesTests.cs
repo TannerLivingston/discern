@@ -14,6 +14,10 @@ public partial class FileWriteRulesTests
     {
         // The one way into the library.
         ["src/Extras.Core/Output/LibraryWriter.cs"] = ["File.Move", "File.Delete", "Directory.Delete"],
+        // The same class: bringing in files ripped earlier. A file from another drive is copied into
+        // this run's staging (a new file, never an existing one), and its original deleted only once
+        // the copy is in place.
+        ["src/Extras.Core/Output/LibraryWriter.Existing.cs"] = ["new FileStream", "FileMode.CreateNew", "File.Delete"],
         // The app's own settings.json, in its own config folder.
         ["src/Extras.Core/Settings/SettingsStore.cs"] = ["File.WriteAllText", "File.Move"],
         // Cached dvdcompare pages, in the app's own cache folder.
@@ -89,7 +93,7 @@ public partial class FileWriteRulesTests
     [Fact]
     public void The_library_writer_never_replaces_or_deletes_whole_folders()
     {
-        var code = SourceFiles().Single(file => file.Path.EndsWith("/LibraryWriter.cs")).Code;
+        var code = string.Join("\n", SourceFiles().Where(file => file.Path.Contains("/Output/LibraryWriter")).Select(file => file.Code));
 
         Assert.DoesNotMatch(@"overwrite:\s*true", code);
         Assert.DoesNotMatch(@"recursive:\s*true", code);

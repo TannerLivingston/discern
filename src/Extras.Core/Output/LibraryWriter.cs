@@ -214,7 +214,11 @@ public sealed partial class LibraryWriter : IDisposable
         lock (_gate)
         {
             ThrowIfClosed();
-            File.Delete(OwnStagedFile(stagedFile));
+            var path = OwnStagedFile(stagedFile);
+            // A file renamed in from outside the library is its only copy: it's put back, never deleted.
+            if (_movingFolders.Any(folder => IsInside(path, folder)))
+                throw new LibraryWriteException($"Refusing to delete a file that was moved in, not ripped: {path}");
+            File.Delete(path);
         }
     }
 
@@ -257,6 +261,9 @@ public sealed partial class LibraryWriter : IDisposable
                 return;
             _closed = true;
 
+            // A file renamed in from outside the library goes back where it came from.
+            PutBackMovedIn();
+
             foreach (var folder in _titleFolders)
             {
                 try
@@ -294,7 +301,9 @@ public sealed partial class LibraryWriter : IDisposable
 
             var files = TitleFoldersOf(run).SelectMany(Directory.EnumerateFiles).Select(f => new FileInfo(f)).ToList();
             var replaced = Path.Combine(run, "replaced");
-            var setAside = Directory.Exists(replaced) ? Directory.GetFiles(replaced) : [];
+            var setAside = (Directory.Exists(replaced) ? Directory.GetFiles(replaced) : [])
+                .Concat(MovingFoldersOf(run).SelectMany(Directory.EnumerateFiles))
+                .ToList();
             var lastWritten = files.Select(f => f.LastWriteTime).DefaultIfEmpty(Directory.GetLastWriteTime(run)).Max();
             leftovers.Add(new LeftoverRun(run, files.Select(f => f.FullName).ToList(), files.Sum(f => f.Length), lastWritten, setAside));
         }
@@ -339,14 +348,22 @@ public sealed partial class LibraryWriter : IDisposable
             && !string.Equals(path, RunFolder, PathComparison);
     }
 
+    /// <summary>Folders holding rips or copies: unfinished files there are safe to delete.</summary>
     private static IEnumerable<string> TitleFoldersOf(string run) =>
         Directory.EnumerateDirectories(run).Where(folder => TitleFolderName().IsMatch(Path.GetFileName(folder)));
+
+    /// <summary>Folders holding a file renamed in from outside the library: the only copy of it, so never deleted.</summary>
+    private static IEnumerable<string> MovingFoldersOf(string run) =>
+        Directory.EnumerateDirectories(run).Where(folder => MovingFolderName().IsMatch(Path.GetFileName(folder)));
 
     [GeneratedRegex(@"^\d{8}-\d{6}-[0-9a-f]{4}$")]
     private static partial Regex RunFolderName();
 
-    [GeneratedRegex(@"^title-\d+(-\d+)?$")]
+    [GeneratedRegex(@"^(?:title-\d+(-\d+)?|copy-\d+)$")]
     private static partial Regex TitleFolderName();
+
+    [GeneratedRegex(@"^moving-\d+$")]
+    private static partial Regex MovingFolderName();
 
     private void ThrowIfClosed()
     {
@@ -394,16 +411,22 @@ public sealed partial class LibraryWriter : IDisposable
     private (string From, string To) CheckMove(string stagedFile, string path)
     {
         var from = OwnStagedFile(stagedFile);
+        return (from, CheckTarget(path));
+    }
+
+    /// <summary>Checks a file is to be saved somewhere in the film's folder, outside staging.</summary>
+    private string CheckTarget(string path)
+    {
         var to = Path.GetFullPath(path);
         if (!IsInside(to, MovieFolder) || IsInside(to, StagingRoot) || string.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(to)))
             throw new LibraryWriteException($"Refusing to save outside the film's folder: {to}");
-        return (from, to);
+        return to;
     }
 
     private string OwnStagedFile(string stagedFile)
     {
         var path = Path.GetFullPath(stagedFile);
-        if (!_titleFolders.Any(folder => IsInside(path, folder)))
+        if (!_titleFolders.Concat(_movingFolders).Any(folder => IsInside(path, folder)))
             throw new LibraryWriteException($"Refusing to touch a file this run didn't rip: {path}");
         if (!File.Exists(path))
             throw new LibraryWriteException($"The ripped file is missing: {path}");
@@ -431,7 +454,7 @@ public sealed class LibraryWriteException(string message, Exception? inner = nul
 /// <param name="Files">Files in its title folders: rips that were cut short or never placed.</param>
 /// <param name="Bytes">Their total size.</param>
 /// <param name="LastWritten">When any of them last changed.</param>
-/// <param name="SetAside">A film moved aside during a replace that didn't finish. Never deleted.</param>
+/// <param name="SetAside">A film moved aside during a replace that didn't finish, or a file being moved in from outside the library when the app stopped. Never deleted.</param>
 public sealed record LeftoverRun(string Folder, IReadOnlyList<string> Files, long Bytes, DateTime LastWritten, IReadOnlyList<string> SetAside)
 {
     /// <summary>Changed so recently that another copy of the app may still be ripping into it.</summary>

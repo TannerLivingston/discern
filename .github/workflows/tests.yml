@@ -39,6 +39,24 @@ jobs:
       - name: Check install.sh with ShellCheck, as plain sh
         run: shellcheck --shell=sh --severity=warning install/install.sh
 
+      - name: Check the packaging scripts with ShellCheck, as plain sh
+        run: shellcheck --shell=sh --severity=warning packaging/homebrew/render-formula.sh packaging/winget/make-manifests.sh
+
+      # The release workflow makes these for each release; here they're made from made-up checksums
+      # and read back, so a broken script shows up before a release.
+      - name: Make the Homebrew formula and winget manifests, and read them back
+        run: |
+          for name in discern-macos-apple-silicon.tar.gz discern-macos-intel.tar.gz discern-linux-x64.tar.gz discern-windows-x64.zip; do
+            printf '%s  %s\n' "$(printf '%s' "$name" | sha256sum | cut -d ' ' -f 1)" "$name"
+          done > SHA256SUMS.txt
+          packaging/homebrew/render-formula.sh someone/discern v1.2.3 SHA256SUMS.txt > discern.rb
+          ruby -c discern.rb
+          packaging/winget/make-manifests.sh someone/discern v1.2.3 SHA256SUMS.txt winget
+          for manifest in winget/manifests/s/someone/Discern/1.2.3/*.yaml; do
+            ruby -ryaml -e 'YAML.safe_load(File.read(ARGV[0]))' "$manifest"
+            echo "$manifest reads back"
+          done
+
       - name: Check install.ps1 parses in PowerShell
         shell: pwsh
         run: |

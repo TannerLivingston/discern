@@ -104,7 +104,11 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
                 return 0;
             if (!ResolveFilmAlreadySaved(plan))
                 continue;
-            if (ConfirmRip(plan))
+            if (!ConfirmRip(plan))
+                continue;
+            if (CheckDestination(plan) is not { } go)
+                return 0;
+            if (go)
                 break;
         }
 

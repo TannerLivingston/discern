@@ -16,9 +16,11 @@ internal static class Ui
         public void Report(T value) => action(value);
     }
 
-    /// <summary>"31.4 GB", "820 MB".</summary>
+    /// <summary>"31.4 GB", "820 MB", or "3.2 TB" for the free space on a NAS.</summary>
     public static string Size(long bytes) =>
-        bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : $"{Math.Max(bytes, 0) / 1e6:0} MB";
+        bytes >= 1_000_000_000_000 ? $"{bytes / 1e12:0.0} TB"
+        : bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB"
+        : $"{Math.Max(bytes, 0) / 1e6:0} MB";
 
     public static void Step(string text)
     {

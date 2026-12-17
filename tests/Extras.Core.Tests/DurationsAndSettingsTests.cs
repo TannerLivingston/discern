@@ -1,3 +1,4 @@
+using Extras.Core.Output.MediaServers;
 using Extras.Core.Settings;
 
 namespace Extras.Core.Tests;
@@ -60,9 +61,9 @@ public sealed class SettingsStoreTests : IDisposable
     public void Saved_settings_load_back()
     {
         var store = new SettingsStore(_directory);
-        store.Save(new AppSettings { LibraryFolder = "/Volumes/media/Movies" });
+        store.Save(new AppSettings { LibraryFolder = "/Volumes/NAS/Movies" });
 
-        Assert.Equal("/Volumes/media/Movies", new SettingsStore(_directory).Load().LibraryFolder);
+        Assert.Equal("/Volumes/NAS/Movies", new SettingsStore(_directory).Load().LibraryFolder);
         Assert.False(File.Exists(store.FilePath + ".tmp"));
     }
 
@@ -71,14 +72,59 @@ public sealed class SettingsStoreTests : IDisposable
     {
         var store = new SettingsStore(_directory);
         var settings = new AppSettings();
-        settings.UseLibrary("/Volumes/media/Movies");
-        settings.UseLibrary("/Volumes/media/TV Shows");
+        settings.UseLibrary("/Volumes/NAS/Movies");
+        settings.UseLibrary("/Volumes/NAS/TV Shows");
         store.Save(settings);
 
         Assert.DoesNotContain("OtherLibraries", File.ReadAllText(store.FilePath));
         var loaded = store.Load();
-        Assert.Equal("/Volumes/media/TV Shows", loaded.LibraryFolder);
-        Assert.Equal(["/Volumes/media/TV Shows", "/Volumes/media/Movies"], loaded.RecentLibraryFolders);
+        Assert.Equal("/Volumes/NAS/TV Shows", loaded.LibraryFolder);
+        Assert.Equal(["/Volumes/NAS/TV Shows", "/Volumes/NAS/Movies"], loaded.RecentLibraryFolders);
+    }
+
+    [Fact]
+    public void The_media_server_is_saved_by_name()
+    {
+        var store = new SettingsStore(_directory);
+        store.Save(new AppSettings { MediaServer = MediaServer.Plex });
+
+        Assert.Contains("\"MediaServer\": \"Plex\"", File.ReadAllText(store.FilePath));
+        var loaded = store.Load();
+        Assert.Equal(MediaServer.Plex, loaded.MediaServer);
+        Assert.Same(MediaServerProfile.Plex, loaded.MediaServerProfile);
+    }
+
+    [Fact]
+    public void Settings_from_before_media_servers_have_none_chosen_and_are_laid_out_for_Jellyfin()
+    {
+        Directory.CreateDirectory(_directory);
+        var store = new SettingsStore(_directory);
+        File.WriteAllText(store.FilePath, """{ "LibraryFolder": "/Volumes/NAS/Movies", "RecentLibraryFolders": ["/Volumes/NAS/Movies"] }""");
+
+        var loaded = store.Load();
+
+        Assert.Null(loaded.MediaServer);
+        Assert.Same(MediaServerProfile.Jellyfin, loaded.MediaServerProfile);
+    }
+
+    [Theory]
+    [InlineData("\"kodi\"", MediaServer.Kodi)]
+    [InlineData("\"Infuse\"", null)]
+    [InlineData("\"2\"", null)]
+    [InlineData("\"Emby, Plex\"", null)]
+    [InlineData("{ \"Name\": \"Plex\" }", null)]
+    [InlineData("2", null)]
+    [InlineData("null", null)]
+    public void An_unknown_media_server_counts_as_not_chosen_without_losing_other_settings(string json, MediaServer? expected)
+    {
+        Directory.CreateDirectory(_directory);
+        var store = new SettingsStore(_directory);
+        File.WriteAllText(store.FilePath, $$"""{ "LibraryFolder": "/Volumes/NAS/Movies", "MediaServer": {{json}} }""");
+
+        var loaded = store.Load();
+
+        Assert.Equal(expected, loaded.MediaServer);
+        Assert.Equal("/Volumes/NAS/Movies", loaded.LibraryFolder);
     }
 
     [Fact]
@@ -86,11 +132,11 @@ public sealed class SettingsStoreTests : IDisposable
     {
         Directory.CreateDirectory(_directory);
         var store = new SettingsStore(_directory);
-        File.WriteAllText(store.FilePath, """{ "LibraryFolder": "/Volumes/media/movies" }""");
+        File.WriteAllText(store.FilePath, """{ "LibraryFolder": "/Volumes/NAS/movies" }""");
 
         var loaded = store.Load();
 
-        Assert.Equal(["/Volumes/media/movies"], loaded.RecentLibraryFolders);
+        Assert.Equal(["/Volumes/NAS/movies"], loaded.RecentLibraryFolders);
         Assert.Empty(loaded.OtherLibraries);
     }
 
@@ -111,21 +157,21 @@ public class AppSettingsTests
     public void Using_a_library_makes_it_current_and_most_recent()
     {
         var settings = new AppSettings();
-        settings.UseLibrary("/Volumes/media/Movies");
-        settings.UseLibrary("/Volumes/media/TV Shows");
-        settings.UseLibrary("/Volumes/media/Movies");
+        settings.UseLibrary("/Volumes/NAS/Movies");
+        settings.UseLibrary("/Volumes/NAS/TV Shows");
+        settings.UseLibrary("/Volumes/NAS/Movies");
 
-        Assert.Equal("/Volumes/media/Movies", settings.LibraryFolder);
-        Assert.Equal(["/Volumes/media/Movies", "/Volumes/media/TV Shows"], settings.RecentLibraryFolders);
-        Assert.Equal(["/Volumes/media/TV Shows"], settings.OtherLibraries);
+        Assert.Equal("/Volumes/NAS/Movies", settings.LibraryFolder);
+        Assert.Equal(["/Volumes/NAS/Movies", "/Volumes/NAS/TV Shows"], settings.RecentLibraryFolders);
+        Assert.Equal(["/Volumes/NAS/TV Shows"], settings.OtherLibraries);
     }
 
     [Fact]
     public void The_same_folder_with_a_trailing_slash_is_not_listed_twice()
     {
         var settings = new AppSettings();
-        settings.UseLibrary("/Volumes/media/Movies/");
-        settings.UseLibrary("/Volumes/media/Movies");
+        settings.UseLibrary("/Volumes/NAS/Movies/");
+        settings.UseLibrary("/Volumes/NAS/Movies");
 
         Assert.Single(settings.RecentLibraryFolders);
     }
@@ -135,10 +181,10 @@ public class AppSettingsTests
     {
         var settings = new AppSettings();
         for (var i = 1; i <= AppSettings.MaxRecentLibraries + 2; i++)
-            settings.UseLibrary($"/Volumes/media/Library {i}");
+            settings.UseLibrary($"/Volumes/NAS/Library {i}");
 
         Assert.Equal(AppSettings.MaxRecentLibraries, settings.RecentLibraryFolders.Count);
-        Assert.Equal("/Volumes/media/Library 7", settings.RecentLibraryFolders[0]);
-        Assert.DoesNotContain("/Volumes/media/Library 1", settings.RecentLibraryFolders);
+        Assert.Equal("/Volumes/NAS/Library 7", settings.RecentLibraryFolders[0]);
+        Assert.DoesNotContain("/Volumes/NAS/Library 1", settings.RecentLibraryFolders);
     }
 }

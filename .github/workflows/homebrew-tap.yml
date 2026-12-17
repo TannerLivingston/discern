@@ -1,0 +1,121 @@
+name: Update the Homebrew tap
+
+# Once a release is published, puts its Homebrew formula (homebrew-discern.rb, which the release
+# workflow attached to it) in the tap repository, <owner>/homebrew-tap, as Formula/discern.rb.
+# Then `brew upgrade` finds the new version. It runs on publishing rather than with the draft,
+# because a draft's downloads aren't public yet.
+#
+# It needs a HOMEBREW_TAP_TOKEN secret that can push to the tap repository. Without one it does
+# nothing, so it's safe before the tap exists. Pre-releases are skipped: the tap only has full
+# releases. Once the formula is pushed, it's installed and tested with Homebrew on Mac and Linux.
+# Run it by hand from the Actions tab to push the latest release's formula (again). How to set the
+# tap up is in docs/packaging.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Put the formula in the tap
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    env:
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      TAP_REPOSITORY: ${{ github.repository_owner }}/homebrew-tap
+      GH_TOKEN: ${{ github.token }}
+    outputs:
+      ready: ${{ steps.push.outputs.ready }}
+      tag: ${{ steps.find.outputs.tag }}
+    steps:
+      - name: Check for the tap token
+        if: env.TAP_TOKEN == ''
+        run: echo "::notice::There's no HOMEBREW_TAP_TOKEN secret, so the Homebrew tap wasn't updated. See docs/packaging.md."
+
+      - name: Find the release
+        id: find
+        if: env.TAP_TOKEN != ''
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tag="$RELEASE_TAG"
+          if [ -z "$tag" ]; then
+            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Updating the tap to Discern ${tag#v}"
+
+      - uses: actions/checkout@v7
+        if: env.TAP_TOKEN != ''
+
+      - name: Get its formula
+        if: env.TAP_TOKEN != ''
+        env:
+          TAG: ${{ steps.find.outputs.tag }}
+        run: |
+          # A release from before the formula was attached (v0.2.0 and earlier) gets one made from its checksums.
+          if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern homebrew-discern.rb; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+            packaging/homebrew/render-formula.sh "$GITHUB_REPOSITORY" "$TAG" SHA256SUMS.txt > homebrew-discern.rb
+          fi
+          cat homebrew-discern.rb
+
+      - name: Push it to the tap
+        id: push
+        if: env.TAP_TOKEN != ''
+        env:
+          TAG: ${{ steps.find.outputs.tag }}
+        run: |
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPOSITORY}.git" tap
+          mkdir -p tap/Formula
+          cp homebrew-discern.rb tap/Formula/discern.rb
+          cd tap
+          git add Formula/discern.rb
+          if git diff --cached --quiet; then
+            echo "The tap already has Discern ${TAG#v}."
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "discern ${TAG#v}"
+            git push --quiet origin HEAD
+            echo "Pushed Discern ${TAG#v} to ${TAP_REPOSITORY}."
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+  # Installs Discern from the tap the way the README will say, then runs the formula's own test
+  # and Homebrew's strict checks on it.
+  check:
+    name: Install from the tap (${{ matrix.os }})
+    needs: update
+    if: needs.update.outputs.ready == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      FORMULA: ${{ github.repository_owner }}/tap/discern
+      TAG: ${{ needs.update.outputs.tag }}
+    steps:
+      # Linux runners have Homebrew installed, but not on PATH.
+      - name: Put Homebrew on PATH (Linux)
+        if: runner.os == 'Linux'
+        run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+
+      - name: brew install
+        run: brew install "$FORMULA"
+
+      - name: Check it reports the release's version
+        run: |
+          version="$(discern --version)"
+          echo "discern --version: $version"
+          test "$version" = "${TAG#v}"
+
+      - name: brew test
+        run: brew test "$FORMULA"
+
+      - name: brew audit
+        run: brew audit --strict --online "$FORMULA"

@@ -5,8 +5,10 @@
 #
 # It downloads the build for this computer from the GitHub release this script came with, checks
 # it against the release's SHA-256 checksums, and puts `discern` in ~/.local/bin, adding that
-# folder to your shell's PATH if it isn't there yet. Nothing needs sudo, and running it again
-# updates Discern. To remove Discern, delete ~/.local/bin/discern.
+# folder to your shell's PATH if it isn't there yet. On a Mac it also puts Discern.command in
+# ~/Applications, which starts Discern in a Terminal window when double-clicked. Nothing needs
+# sudo, and running it again updates Discern. To remove Discern, delete ~/.local/bin/discern
+# (and ~/Applications/Discern.command on a Mac).
 #
 # The release workflow fills in the two values below. For testing, DISCERN_DOWNLOAD_URL can point
 # at a folder of release files instead, and DISCERN_INSTALL_DIR at another install folder.
@@ -109,12 +111,53 @@ case ":${PATH}:" in
         fi ;;
 esac
 
+# On a Mac, a file to double-click (or keep in the Dock) that opens Terminal and starts Discern.
+# It's made here, not downloaded, so macOS has nothing to block. It runs the program by its path,
+# which `discern --update` replaces in place, so it keeps working after updates. A second install
+# leaves an unchanged launcher alone (keeping it in the Dock), and rewrites one that has changed.
+# Discern still installs if this fails.
+make_launcher() {
+    launcher_dir="$HOME/Applications"
+    launcher="$launcher_dir/Discern.command"
+    quoted_program="'$(printf '%s' "$install_dir/discern" | sed "s/'/'\\\\''/g")'"
+    case "$repository" in
+        *__*) project_page="https://github.com/TannerLivingston/discern" ;;
+        *) project_page="https://github.com/$repository" ;;
+    esac
+    cat > "$work/Discern.command" <<EOF || return 1
+#!/bin/sh
+# Starts Discern in a Terminal window: double-click this file, or drag it to the Dock.
+# Made by the Discern installer, which remakes it when run again. To remove it, delete it.
+discern=$quoted_program
+if [ -x "\$discern" ]; then
+    "\$discern" "\$@"
+else
+    echo "Discern isn't in \$discern any more. To install it again, see $project_page"
+fi
+# Keep the window open, so the last thing Discern said can be read.
+printf '\nPress Return to close this window.'
+read -r _
+exit 0
+EOF
+    if ! cmp -s "$work/Discern.command" "$launcher"; then
+        mkdir -p "$launcher_dir" && cp "$work/Discern.command" "$launcher" || return 1
+    fi
+    chmod 755 "$launcher"
+}
+launcher=""
+if [ "$os" = Darwin ]; then
+    make_launcher || launcher=""
+fi
+
 say ""
 say "Discern $version is installed in $display_dir."
 if [ "$on_path" = yes ]; then
     say "Type discern to start it."
 else
     say "Open a new Terminal window, then type discern to start it."
+fi
+if [ -n "$launcher" ]; then
+    say "Or double-click Discern.command in ~/Applications (drag it to the Dock to keep it handy)."
 fi
 
 case "$os" in
@@ -126,6 +169,7 @@ case "$os" in
     Linux)
         if ! command -v makemkvcon >/dev/null 2>&1; then
             say ""
-            say "Discern needs MakeMKV, which isn't installed yet: https://www.makemkv.com/download/"
+            say "Discern needs MakeMKV, which isn't installed yet. How to install it on Linux:"
+            say "https://github.com/TannerLivingston/discern/blob/main/docs/linux.md"
         fi ;;
 esac

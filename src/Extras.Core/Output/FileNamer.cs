@@ -58,7 +58,7 @@ public static partial class FileNamer
         return ToSafeName(text);
     }
 
-    /// <summary>"The Northman (2022)": the movie folder name Jellyfin and Plex expect.</summary>
+    /// <summary>"The Northman (2022)": the movie folder name Jellyfin, Emby, Plex and Kodi expect.</summary>
     public static string MovieFolderName(FilmTitle film) => ToSafeName(film.DisplayName);
 
     /// <summary>

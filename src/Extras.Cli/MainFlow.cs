@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Extras.Core.Diagnostics;
 using Extras.Core.DvdCompare;
 using Extras.Core.MakeMkv;
@@ -23,23 +22,32 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
     /// <summary>Set when Discern updated itself from the start screen, so it ends there.</summary>
     private bool _updated;
 
-    public async Task<int> RunAsync(CancellationToken cancellationToken)
+    /// <summary>Set for <c>--rename</c>, or when R was pressed at the start: name files ripped earlier instead of a disc.</summary>
+    private bool _renaming;
+
+    /// <param name="rename">Start with files ripped earlier (<c>--rename</c>) rather than a disc.</param>
+    public async Task<int> RunAsync(CancellationToken cancellationToken, bool rename = false)
     {
         var settings = settingsStore.Load();
+        _renaming = rename;
 
         var library = ChooseLibrary(settings);
         if (library is null)
             return _updated ? 0 : 1;
+        if (_renaming)
+            return await RenameAsync(settings, library, cancellationToken);
 
         var makeMkvPath = MakeMkvLocator.Find(settings.MakeMkvPath);
         if (makeMkvPath is null)
         {
-            Ui.Error("Can't find MakeMKV. Install it from makemkv.com, then run this again.");
-            Ui.Info($"If it's installed somewhere unusual, set \"MakeMkvPath\" in {settingsStore.FilePath}.");
+            Ui.Problem(OperatingSystem.IsLinux()
+                    ? "Can't find MakeMKV. On Linux it's built from MakeMKV's own download: https://github.com/TannerLivingston/discern/blob/main/docs/linux.md shows how. Then run this again."
+                    : "Can't find MakeMKV. Install it from makemkv.com, then run this again.",
+                $"If it's installed somewhere unusual, set \"MakeMkvPath\" in {settingsStore.FilePath}.");
             return 1;
         }
 
-        var makeMkv = new MakeMkvClient(new MakeMkvProcessRunner(makeMkvPath)) { ProfileFolder = AppPaths.CacheDirectory };
+        var makeMkv = new MakeMkvClient(new MakeMkvProcessRunner(makeMkvPath), settings.MinLengthSeconds) { ProfileFolder = AppPaths.CacheDirectory };
         var drive = await FindDiscAsync(makeMkv, cancellationToken);
         if (drive is null)
             return 0;
@@ -51,14 +59,18 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         MatchResult? match = null;
 
         // TheDiscDB first: if it knows this exact disc, it names every title.
-        var lookup = await LookUpDiscAsync(drive, cancellationToken);
+        var lookup = await LookUpDiscAsync(drive, cancellationToken, tvLibrary: settings.CurrentKind == LibraryKind.TvShows);
+        if (IsTvDisc(settings, library, lookup))
+            return await RunTvAsync(settings, library, makeMkv, drive, scan, lookup, cancellationToken);
+        WarnIfFilmInTvLibrary(settings, library, lookup);
+
         if (lookup.Known is { } known)
         {
             disc = await WaitForScanAsync(scan, drive);
             if (disc is null)
                 return 1;
 
-            match = TheDiscDbMatcher.Match(disc, known, TimeSpan.FromSeconds(makeMkv.MinLengthSeconds));
+            match = TheDiscDbMatcher.Match(disc, known, TimeSpan.FromSeconds(makeMkv.MinLengthSeconds), settings.MatchTolerance);
             if (match is null)
                 Ui.Warning("TheDiscDB's entry doesn't line up with what MakeMKV found on this disc, so you'll find the film on dvdcompare.net instead.");
             else
@@ -83,28 +95,37 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
                 if (disc is null)
                     return 1;
 
-                release = chosen.Href is null ? NoListing : await PickReleaseAsync(chosen, disc, cancellationToken);
+                release = chosen.Href is null ? NoListing : await PickReleaseAsync(chosen, disc, settings.MatchTolerance, cancellationToken);
                 if (release is null)
                     return 0;
                 if (!ReferenceEquals(release, BackToSearch))
                     break;
             }
 
-            match = TitleMatcher.Match(disc, release);
+            match = TitleMatcher.Match(disc, release, settings.MatchTolerance);
             film = chosen.Film;
         }
 
-        var plan = RipPlan.Create(match, Path.Combine(library, FileNamer.MovieFolderName(film!)));
+        var plan = RipPlan.Create(match, Path.Combine(library, FileNamer.MovieFolderName(film!)), settings.MediaServerProfile);
         plan.Languages = settings.TrackLanguages;
         ReportAlreadySaved(plan, plan.UntickAlreadySaved());
+        return await ReviewAndRipAsync(settings, plan, makeMkv, drive, lookup, cancellationToken);
+    }
 
+    /// <summary>The checklist, then ripping, for a film or a TV disc alike.</summary>
+    private async Task<int> ReviewAndRipAsync(AppSettings settings, RipPlan plan, MakeMkvClient makeMkv, OpticalDrive drive, DiscLookup lookup, CancellationToken cancellationToken)
+    {
         while (true)
         {
             if (!Review(settings, plan))
                 return 0;
             if (!ResolveFilmAlreadySaved(plan))
                 continue;
-            if (ConfirmRip(plan))
+            if (!ConfirmRip(plan))
+                continue;
+            if (CheckDestination(plan) is not { } go)
+                return 0;
+            if (go)
                 break;
         }
 
@@ -124,18 +145,23 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
     private static readonly DvdRelease BackToSearch = new("Back to the film search", [], []);
 
     /// <summary>
-    /// Shows the library folder in use and the languages kept, with Enter to continue, F to switch
-    /// folder (e.g. from Movies to TV Shows) or L to choose languages, and U to update Discern when
-    /// a newer release is out. Asks for a folder on the first run. Checks it's reachable each run,
+    /// Shows the library folder in use, the media server it's for and the languages kept, with
+    /// Enter to continue, F to switch folder (e.g. from Movies to TV Shows), S to change media
+    /// server or L to choose languages, and U to update Discern when a newer release is out. Asks
+    /// for the media server and a folder on the first run. Checks the folder's reachable each run,
     /// since a NAS share may not be connected.
     /// </summary>
     public string? ChooseLibrary(AppSettings settings)
     {
         updates.ShowNotice();
-        Ui.Step("Library folder and languages");
-
         while (true)
         {
+            Ui.Step("Your library", Ui.Stage.Library);
+
+            // Settings from before media servers could be chosen have none yet, so they're asked once too.
+            if (settings.MediaServer is null)
+                ChooseMediaServer(settings);
+
             var current = settings.LibraryFolder;
             if (current is null)
             {
@@ -161,16 +187,32 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
                 continue;
             }
 
-            AnsiConsole.MarkupLine($"[green]✓[/] Saving under [bold]{Markup.Escape(current)}[/]");
-            AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(PreferredLanguagesText(settings))}");
-            AnsiConsole.MarkupLine("  Press [bold]Enter[/] to continue, [bold]F[/] to change library folder, or [bold]L[/] to choose languages.");
+            EnsureLibraryKind(settings, current);
+            Ui.SuccessMarkup($"Saving {Markup.Escape(KindText(settings.CurrentKind))} under {Theme.PathMarkup(current)}");
+            Ui.Success(MediaServerText(settings));
+            Ui.Success(PreferredLanguagesText(settings));
+            AnsiConsole.WriteLine();
+            Ui.Keys($"Press {Ui.Key("Enter")} to continue, {Ui.Key("F")} to change library folder, {Ui.Key("S")} to change media server, {Ui.Key("L")} to choose languages, or {Ui.Key("Q")} to quit.");
+            if (!_renaming)
+                Ui.Keys($"Or press {Ui.Key("R")} to name files you've already ripped with the MakeMKV app.");
             if (updates.CanInstall)
-                AnsiConsole.MarkupLine($"  Or press [bold]U[/] to update to Discern {Markup.Escape(updates.Available!.Version)}.");
+                Ui.Keys($"Or press {Ui.Key("U")} to update to Discern {Markup.Escape(updates.Available!.Version)}.");
 
-            switch (Ui.WaitForEnterOrAny(updates.CanInstall ? [ConsoleKey.F, ConsoleKey.L, ConsoleKey.U] : [ConsoleKey.F, ConsoleKey.L]))
+            var keys = new List<ConsoleKey> { ConsoleKey.F, ConsoleKey.S, ConsoleKey.L };
+            if (!_renaming)
+                keys.Add(ConsoleKey.R);
+            if (updates.CanInstall)
+                keys.Add(ConsoleKey.U);
+            switch (Ui.WaitForEnterOrAny([.. keys]))
             {
                 case null:
                     return current;
+                case ConsoleKey.R:
+                    _renaming = true;
+                    return current;
+                case ConsoleKey.S:
+                    ChooseMediaServer(settings);
+                    break;
                 case ConsoleKey.L:
                     ChoosePreferredLanguages(settings);
                     break;
@@ -202,20 +244,29 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
 
         string? picked;
         var others = settings.OtherLibraries;
-        if (others.Count == 0)
+        if (current is null)
         {
             picked = Ui.ChooseFolder("Choose your library folder", browseFrom);
         }
         else
         {
-            const string browse = "\0browse";
+            const string browse = "\0browse", kind = "\0kind";
+            var otherKind = settings.CurrentKind == LibraryKind.TvShows ? LibraryKind.Films : LibraryKind.TvShows;
             var choices = others
                 .Select(folder => new Ui.Choice<string>(Directory.Exists(folder) ? folder : $"{folder}  (not connected)", folder))
-                .Append(new Ui.Choice<string>("Browse for another folder…", browse));
-            if (current is not null)
-                choices = choices.Append(new Ui.Choice<string>($"Keep using {current}", null));
+                .Append(new Ui.Choice<string>("Browse for another folder…", browse))
+                .Append(new Ui.Choice<string>($"{FolderNameOf(current)} holds {KindText(settings.CurrentKind)}: change it to {KindText(otherKind)}", kind))
+                .Append(new Ui.Choice<string>($"Keep using {current}", null));
 
             var choice = Ui.Menu("Which library folder?", choices);
+            if (choice == kind)
+            {
+                settings.SetKind(current, otherKind);
+                settingsStore.Save(settings);
+                Ui.Success($"{FolderNameOf(current)} holds {KindText(otherKind)} (remembered for next time)");
+                return null;
+            }
+
             picked = choice == browse ? Ui.ChooseFolder("Choose your library folder", browseFrom) : choice;
         }
 
@@ -234,15 +285,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         settings.UseLibrary(picked);
         settingsStore.Save(settings);
         Ui.Success($"Saving under {picked} (remembered for next time)");
-        WarnIfTvLibrary(picked);
+        EnsureLibraryKind(settings, picked);
         return picked;
-    }
-
-    /// <summary>Discs are laid out as films for now; TV seasons need their own layout.</summary>
-    private static void WarnIfTvLibrary(string folder)
-    {
-        var name = Path.GetFileName(folder.TrimEnd('/', '\\'));
-        if (Regex.IsMatch(name, @"\b(?:tv|television|shows?|series)\b", RegexOptions.IgnoreCase))
-            Ui.Warning("This looks like a TV library. For now the app lays discs out as films; season folders and episode names (S01E01) come later.");
     }
 }

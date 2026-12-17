@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Extras.Core.MakeMkv;
@@ -37,6 +38,22 @@ public sealed record OpticalDrive(int Index, DriveState State, string DriveName,
 public sealed record DiscInfo(string Name, string VolumeLabel, string Type, IReadOnlyList<DiscTitle> Titles)
 {
     public bool IsBluRay => Type.Contains("Blu-ray", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A PAL disc: most of its running time is video at PAL speed (see <see cref="DiscTitle.IsPalSpeed"/>).
+    /// Film on a PAL disc plays about 4% faster than in the cinema, so its titles are about 4%
+    /// shorter than film or NTSC running times. Weighted by length, so a few 25 fps featurettes on
+    /// a 24 fps Blu-ray don't make it PAL.
+    /// </summary>
+    public bool IsPal
+    {
+        get
+        {
+            var known = Titles.Where(t => t.IsPalSpeed is not null).ToList();
+            var pal = known.Where(t => t.IsPalSpeed == true).Sum(t => t.Duration.Ticks);
+            return pal > 0 && pal * 2 > known.Sum(t => t.Duration.Ticks);
+        }
+    }
 }
 
 /// <summary>One title MakeMKV can rip. <see cref="Index"/> is what <c>mkv</c> takes.</summary>
@@ -55,6 +72,26 @@ public sealed record DiscTitle(
     IReadOnlyList<DiscTrack>? Tracks = null)
 {
     public IReadOnlyList<DiscTrack> Tracks { get; init; } = Tracks ?? [];
+
+    /// <summary>The video's frames per second, e.g. 23.976 or 25 (SINFO 21), or null if MakeMKV didn't say.</summary>
+    public double? FrameRate { get; init; }
+
+    /// <summary>
+    /// True for video at PAL speed: 25 or 50 frames a second, or, when the frame rate isn't known,
+    /// 576 lines tall (a PAL DVD). Null when neither is known.
+    /// </summary>
+    public bool? IsPalSpeed => FrameRate is { } fps
+        ? Math.Abs(fps - 25) < 0.01 || Math.Abs(fps - 50) < 0.01
+        : VideoSize is null ? null : VideoSize.EndsWith("x576", StringComparison.Ordinal);
+
+    /// <summary>"25", "23.976 (24000/1001)" or "29.97 (30000/1001)" as MakeMKV writes it; null if unreadable.</summary>
+    public static double? ParseFrameRate(string text)
+    {
+        var match = Regex.Match(text, @"^\s*(\d+(?:\.\d+)?)");
+        return match.Success && double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var fps) && fps > 0
+            ? fps
+            : null;
+    }
 
     /// <summary>"2160p", "1080p", "576p" and so on, from the video size, or null if unknown.</summary>
     public string? Resolution

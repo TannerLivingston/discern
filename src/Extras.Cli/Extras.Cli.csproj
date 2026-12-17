@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>discern</AssemblyName>
     <RootNamespace>Extras.Cli</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
 
   <!-- Only when building for a specific platform (`dotnet publish -r osx-arm64`): one
@@ -23,6 +23,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Extras.Core\Extras.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Rendering tests for the screen helpers (Theme, Widgets, Banner). -->
+    <InternalsVisibleTo Include="Extras.Cli.Tests" />
   </ItemGroup>
 
   <ItemGroup>

@@ -99,6 +99,69 @@ public class RipSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_failed_rips_partial_file_is_deleted_straight_away_and_a_retry_saves_the_new_rip()
+    {
+        // As when the NAS drops part way through: MakeMKV leaves a partial file and reports a failure.
+        var plan = Plan();
+        var extra = Title(plan, 3);
+        _ripLength = extra.Title.Duration;
+        var folders = new List<string>();
+        _makeMkv.OnRip = (title, folder) =>
+        {
+            folders.Add(folder);
+            File.WriteAllText(Path.Combine(folder, $"APOLLO_13_t{title:00}.mkv"), $"try {folders.Count}");
+        };
+        _makeMkv.Reply = _ => FakeMakeMkv.RipFailed;
+
+        using var writer = LibraryWriter.Start(_movie);
+        var session = Session();
+        var first = await session.RipAsync(writer, extra, plan.Paths()[extra], false, null, CancellationToken.None);
+
+        Assert.Equal(RipOutcomeKind.Failed, first.Kind);
+        Assert.Empty(Directory.EnumerateFiles(_movie, "*", SearchOption.AllDirectories));
+
+        _makeMkv.Reply = _ => FakeMakeMkv.RipSucceeded;
+        var retry = await session.RipAsync(writer, extra, plan.Paths()[extra], false, null, CancellationToken.None);
+
+        Assert.Equal(RipOutcomeKind.Saved, retry.Kind);
+        Assert.Equal(InMovie("featurettes", "Apollo 13 - 20 Years Later.mkv"), retry.Path);
+        Assert.Equal("try 2", File.ReadAllText(retry.Path!));
+        Assert.Equal(2, folders.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task A_library_folder_that_vanishes_during_a_rip_fails_that_title_without_crashing()
+    {
+        // The NAS share drops just as MakeMKV finishes, so its file can't be read back.
+        var plan = Plan();
+        var extra = Title(plan, 3);
+        _makeMkv.OnRip = (_, folder) => Directory.Delete(folder);
+
+        using var writer = LibraryWriter.Start(_movie);
+        var outcome = await Session().RipAsync(writer, extra, plan.Paths()[extra], false, null, CancellationToken.None);
+
+        Assert.Equal(RipOutcomeKind.Failed, outcome.Kind);
+        Assert.Contains("check it's still connected", outcome.Message);
+    }
+
+    [Fact]
+    public async Task A_title_folder_that_cant_be_made_fails_that_title_without_crashing()
+    {
+        var plan = Plan();
+        var extra = Title(plan, 3);
+
+        using var writer = LibraryWriter.Start(_movie);
+        // Something that isn't a folder where the staging folder was, as a stand-in for a share that's gone.
+        Directory.Delete(writer.RunFolder);
+        File.WriteAllText(writer.RunFolder, "");
+        var outcome = await Session().RipAsync(writer, extra, plan.Paths()[extra], false, null, CancellationToken.None);
+        File.Delete(writer.RunFolder);
+
+        Assert.Equal(RipOutcomeKind.Failed, outcome.Kind);
+        Assert.Empty(_makeMkv.Calls);
+    }
+
+    [Fact]
     public async Task No_file_from_MakeMKV_is_a_failure()
     {
         var plan = Plan();

@@ -13,8 +13,11 @@ namespace Extras.Core.Matching;
 /// </summary>
 public static class TheDiscDbMatcher
 {
-    /// <summary>Both lengths come from MakeMKV, so they agree; this allows for rounding.</summary>
-    public static readonly TimeSpan Tolerance = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// Both lengths come from MakeMKV, so they agree; this allows for rounding. settings.json can
+    /// change it ("MatchToleranceSeconds", shared with <see cref="TitleMatcher"/>).
+    /// </summary>
+    public static readonly TimeSpan DefaultTolerance = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// The disc's titles, named from <paramref name="known"/>. Null when the entry doesn't line
@@ -22,14 +25,90 @@ public static class TheDiscDbMatcher
     /// and the film wasn't found. Then the names are better found another way.
     /// </summary>
     /// <param name="minimumLength">The scan's minimum title length: named titles shorter than this were never looked for, so they don't count as missing.</param>
-    public static MatchResult? Match(DiscInfo disc, KnownDisc known, TimeSpan minimumLength = default)
+    /// <param name="tolerance">How far apart two lengths may be and still be the same; <see cref="DefaultTolerance"/> if null.</param>
+    public static MatchResult? Match(DiscInfo disc, KnownDisc known, TimeSpan minimumLength = default, TimeSpan? tolerance = null) =>
+        Match(disc, known, Pair(disc.Titles, known.Titles, tolerance), minimumLength, requireFilm: true);
+
+    /// <summary>
+    /// Files ripped earlier (see <c>RippedFolder</c>), named from whichever of
+    /// <paramref name="discs"/> they line up with, best first. Without the disc there's no
+    /// fingerprint, and a file doesn't record the playlist it came from, so each file is paired by
+    /// its length and its size (see <see cref="PairFiles"/>). A disc is offered only when at least
+    /// one file pairs with a title somebody has named, and at least half the files pair with its
+    /// titles. Unlike a disc, the film needn't be among them: the user may have ripped only extras.
+    /// </summary>
+    public static IReadOnlyList<(KnownDisc Disc, MatchResult Match)> MatchFiles(DiscInfo files, IEnumerable<KnownDisc> discs, TimeSpan? tolerance = null)
+    {
+        var found = new List<(KnownDisc Disc, MatchResult Match, int Paired, int Named, double Gap)>();
+        foreach (var known in discs)
+        {
+            var pairs = PairFiles(files.Titles, known.Titles, tolerance);
+            if (pairs.Count * 2 < files.Titles.Count || Match(files, known, pairs, TimeSpan.Zero, requireFilm: false) is not { } match)
+                continue;
+
+            var gap = files.Titles.Where(t => pairs.ContainsKey(t.Index)).Sum(t => SizeGap(t.SizeBytes, pairs[t.Index].SizeBytes));
+            found.Add((known, match, pairs.Count, pairs.Values.Count(k => k.IsNamed), gap));
+        }
+
+        return found
+            .OrderByDescending(f => f.Paired)
+            .ThenByDescending(f => f.Named)
+            .ThenBy(f => f.Gap)
+            .Select(f => (f.Disc, f.Match))
+            .ToList();
+    }
+
+    /// <summary>
+    /// How much smaller a file may be than the size TheDiscDB records: the MakeMKV app leaves out
+    /// audio and subtitles in other languages by default, which can take a lot off.
+    /// </summary>
+    private const double SmallestShare = 0.5;
+
+    /// <summary>How much bigger: none to speak of, since leaving tracks out only makes files smaller.</summary>
+    private const double LargestShare = 1.03;
+
+    /// <summary>
+    /// Pairs each file with at most one entry title of the same length (within the tolerance) and a
+    /// size that fits: no bigger than recorded, and no less than half of it. Closest size first,
+    /// then titles somebody has named, so a file the size of the film pairs with the title
+    /// TheDiscDB calls the film rather than an unnamed copy of it.
+    /// </summary>
+    internal static Dictionary<int, KnownTitle> PairFiles(IReadOnlyList<DiscTitle> files, IReadOnlyList<KnownTitle> known, TimeSpan? tolerance = null)
+    {
+        var allowed = tolerance ?? DefaultTolerance;
+        var candidates =
+            from file in files
+            from entry in known
+            where entry.SizeBytes > 0
+                && (file.Duration - entry.Duration).Duration() <= allowed
+                && file.SizeBytes >= entry.SizeBytes * SmallestShare
+                && file.SizeBytes <= entry.SizeBytes * LargestShare
+            orderby SizeGap(file.SizeBytes, entry.SizeBytes), entry.IsNamed ? 0 : 1, file.Index, entry.Index
+            select (file, entry);
+
+        var pairs = new Dictionary<int, KnownTitle>();
+        var used = new HashSet<KnownTitle>();
+        foreach (var (file, entry) in candidates)
+        {
+            if (pairs.ContainsKey(file.Index) || used.Contains(entry))
+                continue;
+            pairs[file.Index] = entry;
+            used.Add(entry);
+        }
+
+        return pairs;
+    }
+
+    /// <summary>How far apart two sizes are, as a share of the larger.</summary>
+    private static double SizeGap(long a, long b) => a == b ? 0 : Math.Abs(a - b) / (double)Math.Max(a, b);
+
+    private static MatchResult? Match(DiscInfo disc, KnownDisc known, Dictionary<int, KnownTitle> pairs, TimeSpan minimumLength, bool requireFilm)
     {
         var titles = disc.Titles;
-        var pairs = Pair(titles, known.Titles);
 
         if (!pairs.Values.Any(k => k.IsNamed))
             return null;
-        if (known.Titles.Any(k => k.IsMainMovie) && !pairs.Values.Any(k => k.IsMainMovie))
+        if (requireFilm && known.Titles.Any(k => k.IsMainMovie) && !pairs.Values.Any(k => k.IsMainMovie))
             return null;
 
         var byTitle = new Dictionary<int, TitleMatch>();
@@ -74,14 +153,15 @@ public static class TheDiscDbMatcher
     /// playlist and same size; same playlist and length; same size and length; same segments
     /// and length. Length alone is never enough, since discs carry many clips of the same length.
     /// </summary>
-    internal static Dictionary<int, KnownTitle> Pair(IReadOnlyList<DiscTitle> titles, IReadOnlyList<KnownTitle> known)
+    internal static Dictionary<int, KnownTitle> Pair(IReadOnlyList<DiscTitle> titles, IReadOnlyList<KnownTitle> known, TimeSpan? tolerance = null)
     {
+        var allowed = tolerance ?? DefaultTolerance;
         var candidates =
             from title in titles
             from entry in known
             let sameSource = entry.SourceFile.Length > 0 && title.SourceFile.Trim().Equals(entry.SourceFile.Trim(), StringComparison.OrdinalIgnoreCase)
             let sameSize = entry.SizeBytes > 0 && title.SizeBytes == entry.SizeBytes
-            let sameLength = (title.Duration - entry.Duration).Duration() <= Tolerance
+            let sameLength = (title.Duration - entry.Duration).Duration() <= allowed
             let strength = sameSource && sameSize ? 0
                 : sameSource && sameLength ? 1
                 : sameSize && sameLength ? 2
@@ -157,7 +237,7 @@ public static class TheDiscDbMatcher
     private static string Simplify(string text) =>
         new string(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
-    private static ListedExtra ToExtra(KnownTitle entry)
+    internal static ListedExtra ToExtra(KnownTitle entry)
     {
         var name = entry.Name.Length > 0 ? entry.Name : Fallback(entry);
         if (entry.ItemType.Equals(KnownTitle.EpisodeType, StringComparison.OrdinalIgnoreCase) && entry.Episode is not null)
@@ -169,8 +249,8 @@ public static class TheDiscDbMatcher
     }
 
     /// <summary>
-    /// The Jellyfin folder for a TheDiscDB type, when the type says. Null for a plain "Extra" (and
-    /// "Music"), whose folder is worked out from its name.
+    /// The kind of extra for a TheDiscDB type, when the type says. Null for a plain "Extra" (and
+    /// "Music"), whose kind is worked out from its name.
     /// </summary>
     internal static ExtraKind? KindFor(string itemType)
     {

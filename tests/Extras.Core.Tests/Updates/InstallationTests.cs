@@ -37,7 +37,13 @@ public class InstallationTests : IDisposable
     [InlineData("/opt/homebrew/Cellar/discern/0.2.0/bin/discern", InstallKind.Homebrew, "brew upgrade discern")]
     [InlineData("/usr/local/Cellar/discern/0.2.0/bin/discern", InstallKind.Homebrew, "brew upgrade discern")]
     [InlineData("/home/linuxbrew/.linuxbrew/bin/discern", InstallKind.Homebrew, "brew upgrade discern")]
+    [InlineData("/home/linuxbrew/.linuxbrew/Cellar/discern/0.2.0/bin/discern", InstallKind.Homebrew, "brew upgrade discern")]
+    [InlineData("/Users/someone/homebrew/Cellar/discern/0.2.0/bin/discern", InstallKind.Homebrew, "brew upgrade discern")]
     [InlineData(@"C:\Users\someone\AppData\Local\Microsoft\WinGet\Packages\Discern_Microsoft.Winget.Source\discern.exe", InstallKind.Winget, "winget upgrade discern")]
+    [InlineData(@"C:\Users\someone\AppData\Local\Microsoft\WinGet\Packages\Someone.Discern_Microsoft.Winget.Source_8wekyb3d8bbwe\discern.exe", InstallKind.Winget, "winget upgrade discern")]
+    [InlineData(@"C:\Users\someone\AppData\Local\Microsoft\WinGet\Links\discern.exe", InstallKind.Winget, "winget upgrade discern")]
+    [InlineData(@"C:\Program Files\WinGet\Packages\Someone.Discern_Microsoft.Winget.Source_8wekyb3d8bbwe\discern.exe", InstallKind.Winget, "winget upgrade discern")]
+    [InlineData(@"C:\Program Files\WinGet\Links\discern.exe", InstallKind.Winget, "winget upgrade discern")]
     [InlineData(@"C:\Users\someone\scoop\apps\discern\current\discern.exe", InstallKind.Scoop, "scoop update discern")]
     public void A_package_managers_copy_is_left_to_it(string processPath, InstallKind kind, string command)
     {

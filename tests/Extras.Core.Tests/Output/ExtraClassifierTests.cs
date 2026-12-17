@@ -4,7 +4,7 @@ using Extras.Core.Output;
 
 namespace Extras.Core.Tests.Output;
 
-public class JellyfinLayoutTests
+public class ExtraClassifierTests
 {
     [Theory]
     [InlineData("Deleted and Extended Scenes", ExtraKind.DeletedScenes)]
@@ -29,7 +29,7 @@ public class JellyfinLayoutTests
     [InlineData("Scene Breakdown", ExtraKind.Featurettes)]
     public void Suggests_a_kind_from_the_title(string rawTitle, ExtraKind expected)
     {
-        Assert.Equal(expected, JellyfinLayout.Classify(Extra(rawTitle)));
+        Assert.Equal(expected, ExtraClassifier.Classify(Extra(rawTitle)));
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public class JellyfinLayoutTests
     {
         var scene = Extra("Vikings Hide Their Ships", parent: "Deleted and Extended Scenes");
 
-        Assert.Equal(ExtraKind.DeletedScenes, JellyfinLayout.Classify(scene));
+        Assert.Equal(ExtraKind.DeletedScenes, ExtraClassifier.Classify(scene));
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public class JellyfinLayoutTests
     {
         var interview = Extra("Interview with the Composer", parent: "Behind the Scenes");
 
-        Assert.Equal(ExtraKind.Interviews, JellyfinLayout.Classify(interview));
+        Assert.Equal(ExtraKind.Interviews, ExtraClassifier.Classify(interview));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class JellyfinLayoutTests
     {
         var item = Extra("The Harbour", section: "Deleted Scenes");
 
-        Assert.Equal(ExtraKind.DeletedScenes, JellyfinLayout.Classify(item));
+        Assert.Equal(ExtraKind.DeletedScenes, ExtraClassifier.Classify(item));
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class JellyfinLayoutTests
     {
         var trailer = Extra("Another Film Trailer", section: "Start-up Trailers");
 
-        Assert.Equal(ExtraKind.Other, JellyfinLayout.Classify(trailer));
+        Assert.Equal(ExtraKind.Other, ExtraClassifier.Classify(trailer));
     }
 
     [Fact]
@@ -70,16 +70,7 @@ public class JellyfinLayoutTests
         // TheDiscDB marks this a trailer, though the title reads like a making-of.
         var trailer = Extra("The Making of a Trailer") with { Kind = ExtraKind.Trailers };
 
-        Assert.Equal(ExtraKind.Trailers, JellyfinLayout.Classify(trailer));
-    }
-
-    [Fact]
-    public void Folder_names_match_jellyfins_naming_rules()
-    {
-        // From Jellyfin's Emby.Naming/Common/NamingOptions.cs (VideoExtraRules, DirectoryName).
-        Assert.Equal(
-            ["behind the scenes", "deleted scenes", "featurettes", "interviews", "scenes", "shorts", "trailers", "clips", "other"],
-            JellyfinLayout.AllKinds.Select(JellyfinLayout.FolderName));
+        Assert.Equal(ExtraKind.Trailers, ExtraClassifier.Classify(trailer));
     }
 
     private static ListedExtra Extra(string rawTitle, string? parent = null, string? section = null) =>

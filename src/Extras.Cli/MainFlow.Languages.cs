@@ -23,12 +23,12 @@ internal sealed partial class MainFlow
         var choices = LanguageCodes.Common
             .Concat(current.Where(c => !LanguageCodes.Common.Any(l => LanguageCodes.Same(l.Code, c))).Select(c => new Language(c, c)))
             .ToList();
-        var prompt = new MultiSelectionPrompt<Language>()
+        var prompt = Ui.TickList<Language>()
             .Title("Which languages do you want?")
             .NotRequired()
             .PageSize(15)
-            .MoreChoicesText("[grey](more below: use the arrow keys)[/]")
-            .InstructionsText("[grey](Space ticks or unticks a language. Enter when done.)[/]")
+            .MoreChoicesText("[grey50](more below: use the arrow keys)[/]")
+            .InstructionsText("[grey50](Space ticks or unticks a language. Enter when done.)[/]")
             .UseConverter(l => Markup.Escape(l.Name))
             .AddChoices(choices);
         foreach (var language in choices.Where(l => current.Any(c => LanguageCodes.Same(c, l.Code))))
@@ -79,8 +79,9 @@ internal sealed partial class MainFlow
     }
 
     /// <summary>
-    /// A line for the checklist and the summary: which languages are kept and roughly what leaving
-    /// the others out saves. Nothing when the disc has only one language and all of it is kept.
+    /// The languages block for the checklist and the confirm step: the audio and subtitle
+    /// languages kept, with a green ✓, the ones left out, muted, and roughly what leaving them out
+    /// saves. Nothing when the disc has only one language and all of it is kept.
     /// </summary>
     private static void ShowLanguages(RipPlan plan)
     {
@@ -90,20 +91,29 @@ internal sealed partial class MainFlow
         if (all.Count == 0 || all.Count == 1 && kept.KeepsAll)
             return;
 
-        if (kept.KeepsAll)
-        {
-            Ui.Info($"Languages: keeping all audio and subtitles ({Names(all)}).");
-            return;
-        }
+        var keptAudio = audio.Where(l => Chosen(kept.Audio, l)).ToList();
+        var keptSubtitles = subtitles.Where(l => Chosen(kept.Subtitles, l)).ToList();
+        var lines = new List<Widgets.LabelledLine>();
+        if (audio.Count > 0)
+            lines.Add(keptAudio.Count > 0
+                ? new(true, "Audio", List(keptAudio))
+                : new(true, "Audio", "all of it, since none is in your languages"));
+        if (subtitles.Count > 0)
+            lines.Add(keptSubtitles.Count > 0 ? new(true, "Subtitles", List(keptSubtitles)) : new(false, "Subtitles", "none"));
 
-        var leftOut = all.Where(l => !Chosen(kept.Audio, l) && !Chosen(kept.Subtitles, l)).ToList();
-        var saved = plan.Ticked.Sum(t => kept.BytesSaved(t.Title));
-        var details = new List<string>();
+        // Left out altogether: none of its audio or subtitles are kept. When none of the audio is
+        // in the chosen languages it's all kept, so no audio language is left out.
+        bool On(List<Language> languages, Language language) => languages.Any(l => LanguageCodes.Same(l.Code, language.Code));
+        var leftOut = all.Where(l => (!On(audio, l) || keptAudio.Count > 0 && !On(keptAudio, l)) && !On(keptSubtitles, l)).ToList();
         if (leftOut.Count > 0)
-            details.Add($"leaving out {Names(leftOut)}");
-        if (saved >= 50_000_000)
-            details.Add($"{(plan.Ticked.Any(t => kept.LeavesOutUnmeasuredAudio(t.Title)) ? "at least" : "about")} {Ui.Size(saved)} smaller");
-        Ui.Info($"Languages: {LanguagesSummary(plan)}{(details.Count > 0 ? $" ({string.Join(", ", details)})" : "")}.");
+            lines.Add(new(false, "Left out", List(leftOut)));
+
+        var saved = plan.Ticked.Sum(t => kept.BytesSaved(t.Title));
+        var note = saved >= 50_000_000
+            ? $"{(plan.Ticked.Any(t => kept.LeavesOutUnmeasuredAudio(t.Title)) ? "At least" : "About")} {Ui.Size(saved)} smaller."
+            : null;
+        AnsiConsole.WriteLine();
+        AnsiConsole.Write(Widgets.Labelled("Languages", lines, note));
 
         if (plan.Film is { Ticked: true } film
             && film.Title.Tracks.FirstOrDefault(t => t.Kind == TrackKind.Audio && !t.IsDerived) is { } first
@@ -131,10 +141,10 @@ internal sealed partial class MainFlow
 
     private static List<string> Pick(string question, List<Language> languages, IReadOnlyList<string>? current, bool required, Func<Language, string> note)
     {
-        var prompt = new MultiSelectionPrompt<Language>()
+        var prompt = Ui.TickList<Language>()
             .Title(question)
             .PageSize(15)
-            .InstructionsText($"[grey](Space ticks or unticks a language. Enter when done.{(required ? "" : " Untick them all for none.")})[/]")
+            .InstructionsText($"[grey50](Space ticks or unticks a language. Enter when done.{(required ? "" : " Untick them all for none.")})[/]")
             .UseConverter(l => Markup.Escape(l.Name + note(l)))
             .AddChoices(languages);
         if (required)
@@ -159,6 +169,9 @@ internal sealed partial class MainFlow
             .Concat(kept)
             .ToList();
     }
+
+    /// <summary>"English, French, Polish": easier to scan than a sentence when there are many.</summary>
+    private static string List(IEnumerable<Language> languages) => string.Join(", ", languages.Select(l => l.Name));
 
     private static string Names(IEnumerable<Language> languages)
     {

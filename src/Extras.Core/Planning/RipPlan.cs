@@ -1,6 +1,7 @@
 using Extras.Core.Matching;
 using Extras.Core.MakeMkv;
 using Extras.Core.Output;
+using Extras.Core.Output.MediaServers;
 
 namespace Extras.Core.Planning;
 
@@ -10,11 +11,14 @@ public enum PlannedRole
     /// <summary>"&lt;folder&gt;.mkv".</summary>
     Film,
 
-    /// <summary>"&lt;folder&gt; - &lt;name&gt;.mkv": another cut, which Jellyfin shows as a version of the film.</summary>
+    /// <summary>"&lt;folder&gt; - &lt;name&gt;.mkv": another cut, which media servers show as a version of the film.</summary>
     Version,
 
-    /// <summary>"&lt;kind folder&gt;/&lt;name&gt;.mkv".</summary>
+    /// <summary>"&lt;extras folder&gt;/&lt;name&gt;.mkv".</summary>
     Extra,
+
+    /// <summary>"Season 01/&lt;show&gt; S01E03 &lt;name&gt;.mkv": an episode of a TV show (see <see cref="PlannedTitle.Episode"/>).</summary>
+    Episode,
 }
 
 /// <summary>One disc title in the plan: whether to rip it, and what to call it.</summary>
@@ -39,13 +43,19 @@ public sealed class PlannedTitle
                 Role = PlannedRole.Extra;
                 Ticked = !match.Extra!.IsStartupTrailer;
                 Name = match.Extra.Title;
-                Kind = JellyfinLayout.Classify(match.Extra);
+                Kind = ExtraClassifier.Classify(match.Extra);
+                break;
+            case TitleRole.Episode:
+                Role = PlannedRole.Episode;
+                Ticked = true;
+                Name = match.Extra?.Title ?? "";
+                Episode = match.Episode;
                 break;
             default:
                 Role = PlannedRole.Extra;
                 Ticked = false;
                 Name = match.Extra?.Title ?? $"Title {match.Title.Index}";
-                Kind = match.Extra is { } extra ? JellyfinLayout.Classify(extra) : ExtraKind.Other;
+                Kind = match.Extra is { } extra ? ExtraClassifier.Classify(extra) : ExtraKind.Other;
                 break;
         }
     }
@@ -58,10 +68,13 @@ public sealed class PlannedTitle
 
     public PlannedRole Role { get; internal set; }
 
-    /// <summary>An extra's file name, or a version's label ("Extended Cut").</summary>
+    /// <summary>For an episode, which one it is.</summary>
+    public EpisodeNumber? Episode { get; internal set; }
+
+    /// <summary>An extra's file name, a version's label ("Extended Cut"), or an episode's title ("Pilot", or empty when unknown).</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>The Jellyfin folder, for extras.</summary>
+    /// <summary>The kind of extra, which decides its folder (<see cref="MediaServerProfile.ExtrasFolder"/>).</summary>
     public ExtraKind Kind { get; set; } = ExtraKind.Other;
 
     /// <summary>True once the user has typed a name, so dvdcompare's lost letters no longer matter.</summary>
@@ -76,21 +89,28 @@ public sealed class PlannedTitle
 
 /// <summary>
 /// The titles on a disc, which to rip, and where each goes in the film's folder, laid out the
-/// way Jellyfin expects (<see cref="MovieLayout"/>).
+/// way the chosen media server expects (<see cref="MovieLayout"/>).
 /// </summary>
-public sealed class RipPlan
+public sealed partial class RipPlan
 {
-    private RipPlan(string movieFolder, IReadOnlyList<PlannedTitle> titles, MatchResult match)
+    private RipPlan(string movieFolder, IReadOnlyList<PlannedTitle> titles, MatchResult match, MediaServerProfile profile)
     {
         MovieFolder = movieFolder;
         Titles = titles;
         MatchResult = match;
+        Profile = profile;
     }
 
-    public static RipPlan Create(MatchResult match, string movieFolder) =>
-        new(movieFolder, match.Titles.Select(m => new PlannedTitle(m)).ToList(), match);
+    /// <param name="match">The disc's titles and what each one is.</param>
+    /// <param name="movieFolder">The film's folder.</param>
+    /// <param name="profile">The media server the library is for; Jellyfin if not given.</param>
+    public static RipPlan Create(MatchResult match, string movieFolder, MediaServerProfile? profile = null) =>
+        new(movieFolder, match.Titles.Select(m => new PlannedTitle(m)).ToList(), match, profile ?? MediaServerProfile.Jellyfin);
 
     public string MovieFolder { get; set; }
+
+    /// <summary>The media server whose folder and file names are used.</summary>
+    public MediaServerProfile Profile { get; }
 
     public IReadOnlyList<PlannedTitle> Titles { get; }
 
@@ -98,6 +118,12 @@ public sealed class RipPlan
 
     /// <summary>Which audio and subtitle languages to keep.</summary>
     public TrackLanguages Languages { get; set; } = TrackLanguages.All;
+
+    /// <summary>
+    /// True when the titles are files ripped earlier (e.g. with the MakeMKV app), to be moved and
+    /// renamed into the library rather than ripped from a disc.
+    /// </summary>
+    public bool FromFiles { get; set; }
 
     /// <summary>Set when the user chose to replace a film already in the folder.</summary>
     public bool ReplaceExistingFilm { get; set; }
@@ -114,7 +140,10 @@ public sealed class RipPlan
     /// </summary>
     public IReadOnlyDictionary<PlannedTitle, string> Paths()
     {
-        var layout = new MovieLayout(MovieFolder);
+        if (Show is not null)
+            return EpisodePaths();
+
+        var layout = new MovieLayout(MovieFolder, Profile);
         var paths = new Dictionary<PlannedTitle, string>();
         foreach (var title in Titles.OrderBy(t => !t.Ticked).ThenBy(t => t.Role).ThenBy(t => t.Title.Index))
         {
@@ -156,7 +185,7 @@ public sealed class RipPlan
         title.Ticked = true;
     }
 
-    /// <summary>Makes <paramref name="title"/> an extra in the given Jellyfin folder.</summary>
+    /// <summary>Makes <paramref name="title"/> an extra of the given kind, which decides its folder.</summary>
     public void MakeExtra(PlannedTitle title, ExtraKind kind)
     {
         if (title.Role != PlannedRole.Extra && string.IsNullOrWhiteSpace(title.Name))
@@ -173,7 +202,8 @@ public sealed class RipPlan
     public IReadOnlyList<PlannedTitle> UntickAlreadySaved()
     {
         var paths = Paths();
-        var saved = Titles.Where(t => t.Ticked && File.Exists(paths[t])).ToList();
+        var layout = IsTv ? Layout() : null;
+        var saved = Titles.Where(t => t.Ticked && IsSaved(t, paths[t], layout)).ToList();
         foreach (var title in saved)
         {
             title.Ticked = false;
@@ -187,7 +217,7 @@ public sealed class RipPlan
     public bool FilmAlreadySaved => Film is { Ticked: true } film && File.Exists(Paths()[film]);
 
     /// <summary>
-    /// Keeps the film already in the folder and saves this one beside it as a Jellyfin version,
+    /// Keeps the film already in the folder and saves this one beside it as a version,
     /// labelled by resolution ("1080p") when known.
     /// </summary>
     public void KeepBothFilms()

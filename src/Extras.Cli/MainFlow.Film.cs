@@ -16,12 +16,12 @@ internal sealed partial class MainFlow
     /// </summary>
     private async Task<ChosenFilm?> FindFilmAsync(string? suggestion, CancellationToken cancellationToken)
     {
-        Ui.Step("Find the film on dvdcompare.net");
-        if (suggestion is not null)
-            Ui.Info("Press Enter to search for the disc's name, or type the film's title.");
-
         while (true)
         {
+            Ui.Step("Find the film on dvdcompare.net", Ui.Stage.Names);
+            if (suggestion is not null)
+                Ui.Info("Press Enter to search for the disc's name, or type the film's title.");
+
             var prompt = new TextPrompt<string>("Film title:");
             if (suggestion is not null)
                 prompt.DefaultValue(suggestion);
@@ -30,7 +30,7 @@ internal sealed partial class MainFlow
             IReadOnlyList<DvdCompareSearchResult> results;
             try
             {
-                results = await AnsiConsole.Status().StartAsync(
+                results = await Ui.Status().StartAsync(
                     "Searching dvdcompare.net…", _ => dvdCompare.SearchAsync(title, cancellationToken));
             }
             catch (DvdCompareException e)
@@ -51,11 +51,17 @@ internal sealed partial class MainFlow
             if (results.Count == 0)
             {
                 Ui.Warning($"No matches for \"{title}\". Try fewer words or another spelling.");
-                if (Ui.Menu("What now?", [
-                        new Ui.Choice<string>("Search again", "retry"),
-                        new Ui.Choice<string>("Carry on without dvdcompare (name the titles yourself)", "manual"),
-                    ]) == "manual")
-                    return AskForFilmName(title);
+                switch (Ui.Menu("What now?", [
+                            new Ui.Choice<string>("Search again", "retry"),
+                            new Ui.Choice<string>("Carry on without dvdcompare (name the titles yourself)", "manual"),
+                            new Ui.Choice<string>("Quit", null),
+                        ]))
+                {
+                    case "manual":
+                        return AskForFilmName(title);
+                    case null:
+                        return null;
+                }
                 continue;
             }
 
@@ -85,7 +91,7 @@ internal sealed partial class MainFlow
     /// <summary>The film's name and year, typed, for the folder name.</summary>
     private static ChosenFilm AskForFilmName(string typed)
     {
-        Ui.Info("The film's folder is named \"Title (Year)\", which is how Jellyfin finds it.");
+        Ui.Info("The film's folder is named \"Title (Year)\", which is how media servers find it.");
         var text = AnsiConsole.Prompt(new TextPrompt<string>("Film title and year, e.g. Apollo 13 (1995):").DefaultValue(typed));
         var film = FilmTitle.Parse(text);
         Ui.Success(film.DisplayName);
@@ -97,14 +103,14 @@ internal sealed partial class MainFlow
     /// right edition is usually at the top. Returns <see cref="BackToSearch"/> if the user wants
     /// a different film, and null if they quit.
     /// </summary>
-    private async Task<DvdRelease?> PickReleaseAsync(ChosenFilm film, DiscInfo disc, CancellationToken cancellationToken)
+    private async Task<DvdRelease?> PickReleaseAsync(ChosenFilm film, DiscInfo disc, TimeSpan tolerance, CancellationToken cancellationToken)
     {
-        Ui.Step("Pick your edition");
+        Ui.Step("Pick your edition", Ui.Stage.Names);
 
         IReadOnlyList<DvdRelease> releases;
         try
         {
-            releases = await AnsiConsole.Status().StartAsync(
+            releases = await Ui.Status().StartAsync(
                 "Loading the comparison page…", _ => dvdCompare.GetReleasesAsync(film.Href!, cancellationToken));
         }
         catch (DvdCompareException e)
@@ -124,7 +130,7 @@ internal sealed partial class MainFlow
         }
 
         var scored = releases
-            .Select((release, order) => (Release: release, Match: TitleMatcher.Match(disc, release), Order: order))
+            .Select((release, order) => (Release: release, Match: TitleMatcher.Match(disc, release, tolerance), Order: order))
             .OrderByDescending(r => r.Match.ExtrasFound)
             .ThenBy(r => r.Order)
             .ToList();

@@ -39,6 +39,29 @@ public sealed class TheDiscDbClient : IDisposable
         }
         """;
 
+    /// <summary>Films whose title contains some text, ignoring capitals, with every disc of every release.</summary>
+    private const string SearchQuery = """
+        query ($title: String) {
+          mediaItems(where: { title: { contains: $title }, type: { eq: "Movie" } }, first: 10) {
+            nodes {
+              title
+              year
+              type
+              releases {
+                title
+                discs {
+                  index
+                  name
+                  format
+                  contentHash
+                  titles { index sourceFile segmentMap duration size itemType description season episode }
+                }
+              }
+            }
+          }
+        }
+        """;
+
     private readonly HttpClient _http;
     private readonly string? _cacheDirectory;
 
@@ -70,7 +93,7 @@ public sealed class TheDiscDbClient : IDisposable
                 return cached;
         }
 
-        var json = await SendAsync(fingerprint.Hashes, cancellationToken);
+        var json = await SendAsync(new { query = Query, variables = new { hashes = fingerprint.Hashes } }, cancellationToken);
         var found = Parse(json, fingerprint.Hashes);
 
         // Keep only answers that found the disc: a disc that's missing may be added any day.
@@ -83,8 +106,22 @@ public sealed class TheDiscDbClient : IDisposable
         return found;
     }
 
-    /// <summary>Reads TheDiscDB's answer, keeping only the discs with one of <paramref name="hashes"/>.</summary>
-    public static IReadOnlyList<KnownDisc> Parse(string json, IReadOnlyCollection<string> hashes)
+    /// <summary>
+    /// Every disc of the films whose title contains <paramref name="title"/> (capitals ignored),
+    /// for when there's no disc to fingerprint, e.g. files ripped earlier: their lengths and sizes
+    /// can be matched against each disc's titles instead (see <see cref="Matching.TheDiscDbMatcher.MatchFiles"/>).
+    /// Not cached, since it's a search. Empty if nothing matches.
+    /// </summary>
+    public async Task<IReadOnlyList<KnownDisc>> SearchAsync(string title, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return [];
+        var json = await SendAsync(new { query = SearchQuery, variables = new { title = title.Trim() } }, cancellationToken);
+        return Parse(json, hashes: null);
+    }
+
+    /// <summary>Reads TheDiscDB's answer, keeping only the discs with one of <paramref name="hashes"/> (every disc if null).</summary>
+    public static IReadOnlyList<KnownDisc> Parse(string json, IReadOnlyCollection<string>? hashes)
     {
         try
         {
@@ -105,7 +142,7 @@ public sealed class TheDiscDbClient : IDisposable
                     foreach (var disc in Array(Property(release, "discs")))
                     {
                         var hash = Text(disc, "contentHash");
-                        if (!hashes.Contains(hash, StringComparer.OrdinalIgnoreCase))
+                        if (hashes is not null && !hashes.Contains(hash, StringComparer.OrdinalIgnoreCase))
                             continue;
 
                         var titles = Array(Property(disc, "titles")).Select(ReadTitle).ToList();
@@ -149,12 +186,12 @@ public sealed class TheDiscDbClient : IDisposable
             NullIfEmpty(Text(title, "episode")));
     }
 
-    private async Task<string> SendAsync(IReadOnlyList<string> hashes, CancellationToken cancellationToken)
+    private async Task<string> SendAsync(object request, CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
         try
         {
-            response = await _http.PostAsJsonAsync(Endpoint, new { query = Query, variables = new { hashes } }, cancellationToken);
+            response = await _http.PostAsJsonAsync(Endpoint, request, cancellationToken);
         }
         catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {

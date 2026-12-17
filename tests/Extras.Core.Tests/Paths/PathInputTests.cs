@@ -7,11 +7,11 @@ public class PathInputTests
     private const string Home = "/Users/someone";
 
     [Theory]
-    [InlineData(@"/Volumes/media/My\ Movies ", "/Volumes/media/My Movies")] // macOS Terminal drag-and-drop
-    [InlineData("'/Volumes/media/My Movies'", "/Volumes/media/My Movies")] // iTerm drag-and-drop
-    [InlineData("\"/Volumes/media/Movies/\"", "/Volumes/media/Movies")]
-    [InlineData(@"/Volumes/media/Rock\ \&\ Roll", "/Volumes/media/Rock & Roll")]
-    [InlineData("file:///Volumes/media/My%20Movies/", "/Volumes/media/My Movies")]
+    [InlineData(@"/Volumes/NAS/My\ Movies ", "/Volumes/NAS/My Movies")] // macOS Terminal drag-and-drop
+    [InlineData("'/Volumes/NAS/My Movies'", "/Volumes/NAS/My Movies")] // iTerm drag-and-drop
+    [InlineData("\"/Volumes/NAS/Movies/\"", "/Volumes/NAS/Movies")]
+    [InlineData(@"/Volumes/NAS/Rock\ \&\ Roll", "/Volumes/NAS/Rock & Roll")]
+    [InlineData("file:///Volumes/NAS/My%20Movies/", "/Volumes/NAS/My Movies")]
     [InlineData("~", Home)]
     [InlineData("~/Movies", Home + "/Movies")]
     [InlineData("/", "/")]

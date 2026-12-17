@@ -89,9 +89,10 @@ Then open a new Terminal window and type `discern`. To pick folders in a window 
 their path, Discern uses zenity, which Ubuntu and Mint include. If it's missing:
 `sudo apt install zenity`.
 
-## 5. Your NAS
+## 5. A library on a NAS
 
-When you open a NAS share in the Files app, it's reached through a path like
+Skip this if your library is on this computer or a drive plugged into it. When you open a NAS
+share in the Files app, it's reached through a path like
 `/run/user/1000/gvfs/smb-share:server=nas,share=movies`. That path only exists while you're logged
 in, and it's slow to write large files to. Mounting the share as an ordinary folder works better.
 For a Windows-style (SMB) share:

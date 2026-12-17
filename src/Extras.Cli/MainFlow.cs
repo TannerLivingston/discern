@@ -165,7 +165,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             var current = settings.LibraryFolder;
             if (current is null)
             {
-                Ui.Info("Choose your library folder, e.g. the Movies folder on your NAS. " +
+                Ui.Info("Choose your library folder, e.g. your Movies folder, on this computer, an external drive or a NAS. " +
                         "Each film gets its own folder inside it. It's remembered for next time.");
                 return SwitchLibrary(settings);
             }

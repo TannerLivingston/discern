@@ -7,7 +7,8 @@ film, its other cuts, and each extra. It looks the disc up on [TheDiscDB](https:
 which names every title of the discs it knows; for other discs, it matches the titles by length
 against the film's extras listed on [dvdcompare.net](https://www.dvdcompare.net). You tick the
 titles you want, and MakeMKV rips only those, each saved under its proper name in the layout your
-media server expects (Jellyfin, Emby, Plex or Kodi), straight to your NAS.
+media server expects (Jellyfin, Emby, Plex or Kodi), straight into your library: a folder on
+this computer, an external drive or a NAS.
 
 ```
 The Northman (2022)/
@@ -34,9 +35,10 @@ yet; see [ROADMAP.md](ROADMAP.md).
 - **Shows a checklist** of the disc's titles, named and sorted into folders, where you tick what to
   rip, rename titles, move them to another folder, or mark the film. Titles already in your
   library start unticked.
-- **Rips straight to your NAS,** checking each file's length before naming it and never replacing
-  a file that's already there. It checks the NAS is connected and has room first, pauses if it
-  disconnects, and offers to retry failed titles at the end. The computer is kept awake while it
+- **Rips straight into your library,** wherever it is, checking each file's length before naming it
+  and never replacing a file that's already there. A NAS share works like any other folder, and
+  each file crosses the network once. It checks the library can be reached and has room first,
+  pauses if it disconnects, and offers to retry failed titles at the end. The computer is kept awake while it
   rips.
 - **Keeps only the audio and subtitle languages you want,** to save space.
 - **Handles TV series discs:** episodes are named from TheDiscDB, or from
@@ -71,7 +73,7 @@ scripts are [`install/install.sh`](install/install.sh) and
 Discern needs [MakeMKV](https://www.makemkv.com) and nothing else. Quit the MakeMKV app before
 starting Discern, since they can't both use the drive. On Linux, MakeMKV is built from its own
 download: [docs/linux.md](docs/linux.md) walks through it on Ubuntu or Linux Mint, along with
-giving it the drive and mounting a NAS.
+giving it the drive and, if your library is on one, mounting a NAS.
 
 | | Installed in | To remove it |
 |---|---|---|

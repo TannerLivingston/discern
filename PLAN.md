@@ -25,7 +25,8 @@ Principles that shaped the rest:
 
 - **A console app, with all logic in a UI-free library** (`Extras.Core`), so a GUI stays possible
   without a rewrite.
-- **Rip straight to the NAS.** Nothing large is written to the computer's own drive.
+- **Rip straight into the library,** wherever it is: a local folder, an external drive or a NAS.
+  Nothing large is written anywhere else first, so a NAS gets each file over the network once.
 - **Nothing in the library is overwritten** unless the user chooses to replace it, and only one
   class, `LibraryWriter`, can change files there.
 - **Every name is shown before anything is ripped,** and can be changed.
@@ -305,11 +306,11 @@ exceptions), or if `LibraryWriter` ever allows overwriting or deletes folders re
 gap: on a network share, checking a name and renaming may be two separate steps, so another
 program would have to create that exact name in between.
 
-### Straight to the NAS
+### Straight into the library
 
-- MakeMKV writes each file **once, directly to the NAS**. `makemkvcon` accepts any folder the
-  system can write to, including a mounted SMB share (`/Volumes/...` on macOS), a mapped drive or
-  a `\\server\share` path on Windows.
+- MakeMKV writes each file **once, directly into the library folder**, local or on a NAS.
+  `makemkvcon` accepts any folder the system can write to, including a mounted SMB share
+  (`/Volumes/...` on macOS), a mapped drive or a `\\server\share` path on Windows.
 - The staging folder is a hidden `.ripping` folder **inside the destination**, on the same share,
   so moving a file to its final name is a rename the NAS does itself: instant, and no data
   crosses the network again.

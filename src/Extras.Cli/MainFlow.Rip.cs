@@ -188,7 +188,7 @@ internal sealed partial class MainFlow
         var report = pause.Report;
         if (!report.Reachable)
         {
-            Ui.Warning($"Paused before \"{name}\": can't reach {LibraryFolderOf(plan)}. The NAS may have disconnected.");
+            Ui.Warning($"Paused before \"{name}\": can't reach {LibraryFolderOf(plan)}. If it's on a NAS or an external drive, it may have disconnected.");
             Ui.Info("Connect the share again (in Finder or File Explorer), then choose Try again.");
         }
         else

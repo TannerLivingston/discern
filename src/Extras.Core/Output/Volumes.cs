@@ -32,7 +32,7 @@ public static class Volumes
         }
     }
 
-    /// <summary>The longest mount point that <paramref name="path"/> is in, e.g. "/Volumes/media" or "/".</summary>
+    /// <summary>The longest mount point that <paramref name="path"/> is in, e.g. "/Volumes/NAS" or "/".</summary>
     internal static string MountPointOf(string path, IEnumerable<string> mounts)
     {
         var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;

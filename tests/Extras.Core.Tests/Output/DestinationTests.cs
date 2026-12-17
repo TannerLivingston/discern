@@ -23,7 +23,7 @@ public class DestinationTests : IDisposable
 
     private const long GB = 1_000_000_000;
 
-    private static DestinationReport CheckWith(long needed, long? free, string folder = "/Volumes/media/Movies/Film (2020)") =>
+    private static DestinationReport CheckWith(long needed, long? free, string folder = "/Volumes/NAS/Movies/Film (2020)") =>
         Destination.Check(folder, needed, _ => true, _ => free, TimeSpan.FromSeconds(5));
 
     [Fact]
@@ -68,7 +68,7 @@ public class DestinationTests : IDisposable
         using var release = new ManualResetEventSlim();
         var timer = Stopwatch.StartNew();
 
-        var report = Destination.Check("/Volumes/media/Movies/Film (2020)", GB, _ => release.Wait(TimeSpan.FromSeconds(30)), _ => 100 * GB,
+        var report = Destination.Check("/Volumes/NAS/Movies/Film (2020)", GB, _ => release.Wait(TimeSpan.FromSeconds(30)), _ => 100 * GB,
             TimeSpan.FromMilliseconds(200));
         release.Set();
 

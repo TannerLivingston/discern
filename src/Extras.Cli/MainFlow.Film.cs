@@ -16,12 +16,12 @@ internal sealed partial class MainFlow
     /// </summary>
     private async Task<ChosenFilm?> FindFilmAsync(string? suggestion, CancellationToken cancellationToken)
     {
-        Ui.Step("Find the film on dvdcompare.net", Ui.Stage.Names);
-        if (suggestion is not null)
-            Ui.Info("Press Enter to search for the disc's name, or type the film's title.");
-
         while (true)
         {
+            Ui.Step("Find the film on dvdcompare.net", Ui.Stage.Names);
+            if (suggestion is not null)
+                Ui.Info("Press Enter to search for the disc's name, or type the film's title.");
+
             var prompt = new TextPrompt<string>("Film title:");
             if (suggestion is not null)
                 prompt.DefaultValue(suggestion);
@@ -51,11 +51,17 @@ internal sealed partial class MainFlow
             if (results.Count == 0)
             {
                 Ui.Warning($"No matches for \"{title}\". Try fewer words or another spelling.");
-                if (Ui.Menu("What now?", [
-                        new Ui.Choice<string>("Search again", "retry"),
-                        new Ui.Choice<string>("Carry on without dvdcompare (name the titles yourself)", "manual"),
-                    ]) == "manual")
-                    return AskForFilmName(title);
+                switch (Ui.Menu("What now?", [
+                            new Ui.Choice<string>("Search again", "retry"),
+                            new Ui.Choice<string>("Carry on without dvdcompare (name the titles yourself)", "manual"),
+                            new Ui.Choice<string>("Quit", null),
+                        ]))
+                {
+                    case "manual":
+                        return AskForFilmName(title);
+                    case null:
+                        return null;
+                }
                 continue;
             }
 

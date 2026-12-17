@@ -1,9 +1,9 @@
 # Media servers: how each one wants a film or a TV show laid out
 
 Discern can save a disc for Jellyfin, Emby, Plex or Kodi. This page records each server's rules,
-where they come from, and the choices Discern made where a server gives more than one way. The film
-rules were checked on 2026-12-15, the TV rules ([TV shows](#tv-shows), below) on 2026-12-16. The code is in `src/Extras.Core/Output/MediaServers/`, one profile per
-server; each profile's tests are written from the sources below.
+where they come from, and the choices Discern made where a server gives more than one way. The
+rules were checked in December 2026. The code is in `src/Extras.Core/Output/MediaServers/`, one
+profile per server, and each profile's tests are written from the sources below.
 
 ## At a glance
 
@@ -46,8 +46,8 @@ From Jellyfin's source, `Emby.Naming/Common/NamingOptions.cs` (`VideoExtraRules`
   `-interview`, `-behindthescenes`, `-deleted`, `-deletedscene`, `-featurette`, `-short`,
   `-extra`, `-other`. Not used.
 - Versions: files in the film's folder named `<folder> - anything` are grouped as one film with a
-  version picker; any other name beside the film shows as a separate film. This is Discern's
-  original layout, unchanged (PLAN.md, "Output naming").
+  version picker; any other name beside the film shows as a separate film. This was Discern's
+  first layout, and is still the default.
 
 ## Emby
 
@@ -339,9 +339,8 @@ episode of the season not already saved, which the user can change in the checkl
 
 ## Not covered yet
 
-- **One server per library folder.** The setting is global; ROADMAP.md suggested one per library
-  folder (one library for Jellyfin, another for Plex). Whether a folder holds films or TV shows is
-  remembered per folder, though.
+- **One server per library folder.** The setting is for the whole app, though whether a folder
+  holds films or TV shows is remembered per folder.
 - **Moving an existing library from one layout to another.**
 - **Trailers beside the film.** Emby also takes a trailer saved beside the film as
   `<film>-trailer.ext`; Discern only files trailers in the trailers folder.

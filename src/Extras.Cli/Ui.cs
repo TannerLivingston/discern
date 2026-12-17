@@ -38,11 +38,26 @@ internal static class Ui
     /// <summary>
     /// The heading that starts a step: a line in the banner's colours with the step's name, and
     /// "step 2 of 5" for the main steps. Side steps (changing the folder, languages) have no number.
+    /// A heading already shown in this main step draws that step again in its place
+    /// (<see cref="Screen.Step"/>), so call this at the top of a step's loop.
     /// </summary>
-    public static void Step(string text, Stage? stage = null)
+    /// <param name="ctrlC">
+    /// What Ctrl+C does here, shown at the right of the line ("Ctrl+C to quit"), so there's always
+    /// a way out in sight. Null leaves it out, for the last step.
+    /// </param>
+    public static void Step(string text, Stage? stage = null, string? ctrlC = "quit")
     {
-        AnsiConsole.WriteLine();
-        AnsiConsole.Write(new Widgets.StepHeader(text, stage is { } s ? $"step {(int)s} of {StageCount}" : null));
+        void Draw()
+        {
+            AnsiConsole.WriteLine();
+            AnsiConsole.Write(new Widgets.StepHeader(text, stage is { } s ? $"step {(int)s} of {StageCount}" : null,
+                ctrlC is null ? null : $"Ctrl+C to {ctrlC}"));
+        }
+
+        if (Screen.Current is { } screen)
+            screen.Step(text, (int?)stage, Draw);
+        else
+            Draw();
     }
 
     /// <summary>A plain line: what's happening, or what the user should know. Default colour, so it reads on any background.</summary>
@@ -162,9 +177,9 @@ internal static class Ui
     }
 
     /// <summary>
-    /// Waits for Enter (returns false) or <paramref name="otherKey"/> (returns true); other keys are ignored.
+    /// Waits for Enter (null) or one of <paramref name="keys"/>. Q quits the app (say so in the
+    /// line that lists the keys).
     /// </summary>
-    /// <summary>Waits for Enter (null) or one of <paramref name="keys"/>.</summary>
     public static ConsoleKey? WaitForEnterOrAny(params ConsoleKey[] keys)
     {
         while (true)
@@ -172,11 +187,17 @@ internal static class Ui
             var key = AnsiConsole.Console.Input.ReadKey(intercept: true);
             if (key is null || key.Value.Key == ConsoleKey.Enter)
                 return null;
+            if (key.Value.Key == ConsoleKey.Q)
+                Shutdown.Quit();
             if (keys.Contains(key.Value.Key))
                 return key.Value.Key;
         }
     }
 
+    /// <summary>
+    /// Waits for Enter (returns false) or <paramref name="otherKey"/> (returns true). Q quits the
+    /// app (say so in the line that lists the keys); other keys are ignored.
+    /// </summary>
     public static bool WaitForEnterOr(ConsoleKey otherKey)
     {
         while (true)
@@ -184,6 +205,8 @@ internal static class Ui
             var key = AnsiConsole.Console.Input.ReadKey(intercept: true);
             if (key is null || key.Value.Key == ConsoleKey.Enter)
                 return false;
+            if (key.Value.Key == ConsoleKey.Q)
+                Shutdown.Quit();
             if (key.Value.Key == otherKey)
                 return true;
         }

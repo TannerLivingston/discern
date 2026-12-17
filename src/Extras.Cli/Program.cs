@@ -11,6 +11,8 @@ using Spectre.Console;
 
 Console.OutputEncoding = Encoding.UTF8;
 Theme.Configure(AnsiConsole.Console);
+// Keeps what's shown, so a step the user goes back to is drawn again in its place.
+AnsiConsole.Console = new Screen(AnsiConsole.Console);
 
 // The release version, e.g. "0.2.0" or "0.2.0-beta.1", without the "+<commit>" the build adds.
 var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()

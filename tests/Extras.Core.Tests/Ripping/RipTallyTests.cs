@@ -11,7 +11,7 @@ public class RipTallyTests
         TitleMatcher.Match(
             Build.Disc(Build.Title(0, "2:20:14"), Build.Title(3, "0:11:40"), Build.Title(4, "0:02:30"), Build.Title(5, "0:05:10")),
             Build.Release([Build.Extra("20 Years Later", "11:40"), Build.Extra("Trailer", "2:30"), Build.Extra("Deleted Scene", "5:10")])),
-        "/Volumes/media/Movies/Apollo 13 (1995)");
+        "/Volumes/NAS/Movies/Apollo 13 (1995)");
 
     private PlannedTitle Title(int index) => _plan.Titles.Single(t => t.Title.Index == index);
 

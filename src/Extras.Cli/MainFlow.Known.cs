@@ -64,7 +64,7 @@ internal sealed partial class MainFlow
             var others = known.Titles.Count(t => t.IsNamed) - episodes;
             Ui.Found("Found on TheDiscDB", known.Film.DisplayName, known.Describe,
                 $"TheDiscDB lists this as a TV series, and names {episodes} episode{(episodes == 1 ? "" : "s")} and {others} extra{(others == 1 ? "" : "s")} on this disc.");
-            Ui.Keys($"Press {Ui.Key("Enter")} to use its names, or {Ui.Key("T")} to find the show on TVmaze instead.");
+            Ui.Keys($"Press {Ui.Key("Enter")} to use its names, {Ui.Key("T")} to find the show on TVmaze instead, or {Ui.Key("Q")} to quit.");
             return Ui.WaitForEnterOr(ConsoleKey.T) ? new DiscLookup(null, NotInTheDiscDb: false, IsSeries: true) : new DiscLookup(known, NotInTheDiscDb: false);
         }
 
@@ -72,7 +72,7 @@ internal sealed partial class MainFlow
         var film = known.Titles.Any(t => t.IsMainMovie) ? "the film and " : "";
         Ui.Found("Found on TheDiscDB", known.Film.DisplayName, known.Describe, $"TheDiscDB names {film}{extras} extra{(extras == 1 ? "" : "s")} on this disc.");
 
-        Ui.Keys($"Press {Ui.Key("Enter")} to use its names, or {Ui.Key("D")} to find the film on dvdcompare.net instead.");
+        Ui.Keys($"Press {Ui.Key("Enter")} to use its names, {Ui.Key("D")} to find the film on dvdcompare.net instead, or {Ui.Key("Q")} to quit.");
         return Ui.WaitForEnterOr(ConsoleKey.D) ? NothingFound : new DiscLookup(known, NotInTheDiscDb: false);
     }
 

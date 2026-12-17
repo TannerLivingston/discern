@@ -347,9 +347,9 @@ internal sealed partial class MainFlow
     /// <summary>Changes the film's folder: its name, the library it's in, or any folder at all.</summary>
     private void ChangeDestination(AppSettings settings, RipPlan plan)
     {
-        Ui.Step("Where it's saved");
         while (true)
         {
+            Ui.Step("Where it's saved");
             AnsiConsole.MarkupLine($"Save to  [bold]{Markup.Escape(plan.MovieFolder)}[/]");
             var next = Ui.Menu("Change it?", [
                 new Ui.Choice<string>("Keep this folder", null),

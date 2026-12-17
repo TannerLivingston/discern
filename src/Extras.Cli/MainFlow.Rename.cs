@@ -58,12 +58,12 @@ internal sealed partial class MainFlow
     /// <summary>Asks for the folder of MKVs, reads them, and says what was found. Null if the user gives up.</summary>
     private static async Task<RippedFolder?> PickRippedFolderAsync(CancellationToken cancellationToken)
     {
-        Ui.Step("Files you've already ripped");
-        Ui.Info("Choose the folder the MakeMKV app saved the disc's files in. Discern names them, then moves them into your library.");
-
         var start = new[] { "Movies", "Videos" }.Select(n => Path.Combine(AppPaths.HomeDirectory, n)).FirstOrDefault(Directory.Exists) ?? AppPaths.HomeDirectory;
         while (true)
         {
+            Ui.Step("Files you've already ripped");
+            Ui.Info("Choose the folder the MakeMKV app saved the disc's files in. Discern names them, then moves them into your library.");
+
             var picked = Ui.ChooseFolder("Choose the folder with the MKV files", start);
             if (picked is null)
             {
@@ -207,7 +207,7 @@ internal sealed partial class MainFlow
         Ui.Success($"{known.Film.DisplayName} · {known.Describe}");
         Ui.Info($"These files line up with that disc's titles by length and size, so TheDiscDB names {named} of the {files.Files.Count} files"
                 + (match.Titles.Any(t => t.Role == TitleRole.Film) ? ", the film included." : "."));
-        Ui.Keys($"Press {Ui.Key("Enter")} to use its names, or {Ui.Key("D")} to find the film on dvdcompare.net instead.");
+        Ui.Keys($"Press {Ui.Key("Enter")} to use its names, {Ui.Key("D")} to find the film on dvdcompare.net instead, or {Ui.Key("Q")} to quit.");
         return Ui.WaitForEnterOr(ConsoleKey.D) ? new FilesLookup(null, null, true) : new FilesLookup(known, match, false);
     }
 
@@ -276,7 +276,7 @@ internal sealed partial class MainFlow
     /// <summary>Moves the ticked files into place, one at a time, with a progress bar each when they're copied.</summary>
     private async Task<int> MoveFilesAsync(RippedFolder files, RipPlan plan, bool copy, CancellationToken cancellationToken)
     {
-        Ui.Step(copy ? "Copying the files" : "Moving the files");
+        Ui.Step(copy ? "Copying the files" : "Moving the files", ctrlC: "stop");
 
         LibraryWriter writer;
         try
@@ -326,6 +326,8 @@ internal sealed partial class MainFlow
     private static async Task CopyTitlesAsync(
         MoveSession session, LibraryWriter writer, RipPlan plan, IReadOnlyDictionary<PlannedTitle, string> paths, RipTally tally, CancellationToken stop)
     {
+        // Its last frame stays on screen but isn't kept, so steps aren't drawn again after this.
+        Screen.Current?.Freeze();
         await AnsiConsole.Progress()
             .AutoClear(false)
             .HideCompleted(false)
@@ -392,7 +394,7 @@ internal sealed partial class MainFlow
     /// <summary>What was moved where, and what's still in the old folder and why.</summary>
     private static void ShowMoveSummary(RippedFolder files, RipPlan plan, RipTally tally, bool stopped)
     {
-        Ui.Step(stopped ? "Stopped" : "Done");
+        Ui.Step(stopped ? "Stopped" : "Done", ctrlC: null);
 
         var table = new Table().Border(TableBorder.Rounded).BorderStyle(Theme.MutedStyle)
             .AddColumn("File")

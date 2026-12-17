@@ -70,6 +70,23 @@ internal static class Theme
     /// <summary>Set by <see cref="Configure"/>: the app runs in the classic Windows console window (see there).</summary>
     public static bool ClassicWindowsConsole { get; private set; }
 
+    /// <summary>
+    /// Whether the terminal draws block characters (▀ ▄ █) itself, filling the cell exactly, so
+    /// the banner can show its detailed disc. Most terminals take them from the font instead, and
+    /// many fonts leave gaps (macOS Terminal with its default SF Mono does). These are known to
+    /// draw them, by the variables each sets; anything else, including tmux and screen, which hide
+    /// the terminal they run in, gets the simple disc.
+    /// </summary>
+    public static bool DrawsBlocks { get; } = DrawsBlocksItself(Environment.GetEnvironmentVariable);
+
+    internal static bool DrawsBlocksItself(Func<string, string?> variable) =>
+        variable("TERM_PROGRAM") is "claude-desktop" or "vscode" or "iTerm.app" or "WezTerm" or "ghostty" or "Hyper" or "Tabby"
+        || variable("WT_SESSION") is { Length: > 0 }         // Windows Terminal
+        || variable("KITTY_WINDOW_ID") is { Length: > 0 }
+        || variable("ALACRITTY_WINDOW_ID") is { Length: > 0 }
+        || variable("VTE_VERSION") is { Length: > 0 }        // GNOME Terminal and others built on VTE
+        || variable("KONSOLE_VERSION") is { Length: > 0 };
+
     /// <summary>True when there's no colour to show, e.g. with NO_COLOR set.</summary>
     public static bool NoColor => AnsiConsole.Profile.Capabilities.ColorSystem == ColorSystem.NoColors;
 

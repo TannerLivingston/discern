@@ -26,7 +26,7 @@ internal sealed partial class MainFlow
     /// </summary>
     private async Task<RipResult> RipAsync(MakeMkvClient makeMkv, OpticalDrive drive, RipPlan plan, CancellationToken cancellationToken)
     {
-        Ui.Step("Ripping", Ui.Stage.Rip);
+        Ui.Step("Ripping", Ui.Stage.Rip, ctrlC: "stop");
         using var awake = KeepAwake.Start();
         Ui.Info("Press Ctrl+C to stop. The title being ripped is abandoned; finished files are kept."
                 + (awake.Active ? " The computer won't go to sleep until it's done." : ""));
@@ -106,6 +106,8 @@ internal sealed partial class MainFlow
         CancellationToken stop)
     {
         Pause? pause = null;
+        // Its last frame stays on screen but isn't kept, so steps aren't drawn again after this.
+        Screen.Current?.Freeze();
         await AnsiConsole.Progress()
             .AutoClear(false)
             .HideCompleted(false)
@@ -334,7 +336,7 @@ internal sealed partial class MainFlow
 
     private void ShowSummary(RipPlan plan, RipTally tally, bool stopped)
     {
-        Ui.Step(stopped ? "Stopped" : "Done");
+        Ui.Step(stopped ? "Stopped" : "Done", ctrlC: null);
         _ripTime.Stop();
 
         var list = new Grid()

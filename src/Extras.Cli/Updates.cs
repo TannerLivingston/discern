@@ -86,6 +86,8 @@ internal sealed class Updates(Installation installation, UpdateChecker checker, 
         Ui.Step($"Updating to Discern {release.Version}");
 
         UpdateOutcome outcome = UpdateOutcome.Failed("The update didn't run.");
+        // Its last frame stays on screen but isn't kept, so steps aren't drawn again after this.
+        Screen.Current?.Freeze();
         await AnsiConsole.Progress()
             .AutoClear(false)
             .Columns(new TaskDescriptionColumn(), Ui.Bar(), new PercentageColumn(), new DownloadedColumn())

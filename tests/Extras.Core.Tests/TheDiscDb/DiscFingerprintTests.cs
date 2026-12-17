@@ -95,7 +95,7 @@ public class DiscMountTests
     private const string MacMounts = """
         /dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
         devfs on /dev (devfs, local, nobrowse)
-        //someone@nas._smb._tcp.local/media on /Volumes/media (smbfs, nodev, nosuid, mounted by someone)
+        //someone@nas._smb._tcp.local/NAS on /Volumes/NAS (smbfs, nodev, nosuid, mounted by someone)
         /dev/disk6 on /Volumes/ET_40th_Anniversary_UPK75 (udf, local, nodev, nosuid, read-only, noowners)
         /dev/disk7 on /Volumes/My Disc (2) (udf, local, nodev, nosuid, read-only, noowners)
         """;

@@ -14,7 +14,7 @@ public sealed partial class AppSettings
     /// <summary>Where makemkvcon is, if not where MakeMKV normally installs it.</summary>
     public string? MakeMkvPath { get; set; }
 
-    /// <summary>The library folder in use, e.g. "/Volumes/media/Movies". Each film gets a folder inside it.</summary>
+    /// <summary>The library folder in use, e.g. "/Volumes/NAS/Movies". Each film gets a folder inside it.</summary>
     public string? LibraryFolder { get; set; }
 
     /// <summary>

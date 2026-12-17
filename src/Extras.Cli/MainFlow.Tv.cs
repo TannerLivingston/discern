@@ -163,12 +163,12 @@ internal sealed partial class MainFlow
     /// </summary>
     private async Task<ChosenShow?> FindShowAsync(string? suggestion, CancellationToken cancellationToken)
     {
-        Ui.Step("Find the show on TVmaze", Ui.Stage.Names);
-        if (suggestion is not null)
-            Ui.Info("Press Enter to search for the disc's name, or type the show's name.");
-
         while (true)
         {
+            Ui.Step("Find the show on TVmaze", Ui.Stage.Names);
+            if (suggestion is not null)
+                Ui.Info("Press Enter to search for the disc's name, or type the show's name.");
+
             var prompt = new TextPrompt<string>("Show name:");
             if (suggestion is not null)
                 prompt.DefaultValue(suggestion);
@@ -197,11 +197,17 @@ internal sealed partial class MainFlow
             if (results.Count == 0)
             {
                 Ui.Warning($"No shows called \"{name}\" on TVmaze. Try fewer words or another spelling.");
-                if (Ui.Menu("What now?", [
-                        new Ui.Choice<string>("Search again", "retry"),
-                        new Ui.Choice<string>("Carry on without TVmaze (episodes are numbered, not named)", "manual"),
-                    ]) == "manual")
-                    return AskForShowName(name);
+                switch (Ui.Menu("What now?", [
+                            new Ui.Choice<string>("Search again", "retry"),
+                            new Ui.Choice<string>("Carry on without TVmaze (episodes are numbered, not named)", "manual"),
+                            new Ui.Choice<string>("Quit", null),
+                        ]))
+                {
+                    case "manual":
+                        return AskForShowName(name);
+                    case null:
+                        return null;
+                }
                 continue;
             }
 

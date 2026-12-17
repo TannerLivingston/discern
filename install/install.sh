@@ -169,6 +169,7 @@ case "$os" in
     Linux)
         if ! command -v makemkvcon >/dev/null 2>&1; then
             say ""
-            say "Discern needs MakeMKV, which isn't installed yet: https://www.makemkv.com/download/"
+            say "Discern needs MakeMKV, which isn't installed yet. How to install it on Linux:"
+            say "https://github.com/TannerLivingston/discern/blob/main/docs/linux.md"
         fi ;;
 esac

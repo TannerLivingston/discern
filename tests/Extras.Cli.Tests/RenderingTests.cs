@@ -44,8 +44,27 @@ public sealed class RenderingTests : IDisposable
 
         var line = Assert.Single(Lines(console));
         Assert.StartsWith("── Disc ─", line);
-        Assert.EndsWith("step 2 of 5 ──", line);
+        Assert.EndsWith("step 2 of 5 · Ctrl+C to quit ──", line);
         Assert.Equal(Math.Min(width, Widgets.MaxWidth), line.Length);
+    }
+
+    [Fact]
+    public void A_step_says_what_Ctrl_C_does_there_and_drops_it_before_the_number()
+    {
+        var console = Screen(80);
+        Ui.Step("Where it's saved");
+        Ui.Step("Ripping", Ui.Stage.Rip, ctrlC: "stop");
+        Ui.Step("Done", ctrlC: null);
+        var lines = Lines(console);
+        Assert.EndsWith("─ Ctrl+C to quit ──", lines[0]);
+        Assert.EndsWith("step 5 of 5 · Ctrl+C to stop ──", lines[1]);
+        Assert.DoesNotContain("Ctrl+C", lines[2]);
+
+        console = Screen(55);
+        Ui.Step("Look the disc up on TheDiscDB", Ui.Stage.Names);
+        var line = Assert.Single(Lines(console));
+        Assert.EndsWith("step 3 of 5 ──", line);
+        Assert.DoesNotContain("Ctrl+C", line);
     }
 
     [Fact]
@@ -127,7 +146,7 @@ public sealed class RenderingTests : IDisposable
     [Fact]
     public void Paths_keep_brackets_and_bold_the_last_part()
     {
-        Assert.Equal("[grey50]/Volumes/media/[[4K]]/[/][bold]Alien (1979)[/]", Theme.PathMarkup("/Volumes/media/[4K]/Alien (1979)"));
+        Assert.Equal("[grey50]/Volumes/NAS/[[4K]]/[/][bold]Alien (1979)[/]", Theme.PathMarkup("/Volumes/NAS/[4K]/Alien (1979)"));
         Assert.Equal("[grey50]featurettes/[/]An Ageless Epic.mkv", Theme.PathMarkup("featurettes/An Ageless Epic.mkv", boldLeaf: false));
         Assert.Equal("[bold]Movies[/]", Theme.PathMarkup("Movies"));
     }
@@ -205,4 +224,53 @@ public sealed class RenderingTests : IDisposable
         Assert.Equal(8, lines.Count);
         Assert.All(lines, l => Assert.True(l.Length <= 80));
     }
+
+    private static readonly Widgets.LabelledLine[] ManyLanguages =
+    [
+        new(true, "Audio", "English, French"),
+        new(true, "Subtitles", "English, French"),
+        new(false, "Left out", "Polish, Spanish, Italian, German, Japanese, Dutch, Chinese, Korean, Czech, Danish, Finnish, Hungarian, Norwegian, Romanian, Swedish, Thai"),
+    ];
+
+    [Fact]
+    public void Kept_and_left_out_lists_line_up_and_wrap_under_themselves()
+    {
+        var console = Screen(80);
+
+        AnsiConsole.Write(Widgets.Labelled("Languages", ManyLanguages, "About 1.2 GB smaller."));
+
+        var lines = Lines(console);
+        Assert.StartsWith("Languages  ✓ Audio      English, French", lines[0]);
+        Assert.StartsWith("           ✓ Subtitles  English, French", lines[1]);
+        Assert.StartsWith("           · Left out   Polish, Spanish", lines[2]);
+        var listColumn = lines[0].IndexOf("English", StringComparison.Ordinal);
+        Assert.All(lines.Skip(3), l => Assert.Equal(listColumn, l.Length - l.TrimStart().Length));
+        Assert.Equal("About 1.2 GB smaller.", lines[^1].Trim());
+        Assert.All(lines, l => Assert.True(l.Length <= 80));
+    }
+
+    [Fact]
+    public void Left_out_languages_are_muted_and_kept_ones_are_not()
+    {
+        var console = Screen(80);
+        console.EmitAnsiSequences = true;
+
+        AnsiConsole.Write(Widgets.Labelled("Languages", ManyLanguages));
+
+        var output = console.Output;
+        Assert.Matches(@"\x1b\[[0-9;]*mPolish", output);
+        Assert.DoesNotMatch(@"\x1b\[[0-9;]*mEnglish", output);
+    }
+
+    [Theory]
+    [InlineData("TERM_PROGRAM", "claude-desktop", true)]
+    [InlineData("TERM_PROGRAM", "vscode", true)]
+    [InlineData("TERM_PROGRAM", "iTerm.app", true)]
+    [InlineData("WT_SESSION", "0b1c2d3e", true)]
+    [InlineData("VTE_VERSION", "7600", true)]
+    [InlineData("TERM_PROGRAM", "Apple_Terminal", false)]
+    [InlineData("TERM_PROGRAM", "tmux", false)]
+    [InlineData("TERM", "xterm-256color", false)]
+    public void Only_terminals_known_to_draw_blocks_themselves_get_the_detailed_disc(string name, string value, bool detailed) =>
+        Assert.Equal(detailed, Theme.DrawsBlocksItself(n => n == name ? value : null));
 }

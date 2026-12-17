@@ -2,8 +2,7 @@
 
 `discern --rename`, or R at the start, names a folder of MKVs ripped earlier with the MakeMKV app
 and moves them into the library, laid out for the chosen media server. This page records how the
-files are read, how they're identified without the disc, and how they're moved. Checked on
-2026-12-16. The code is in `src/Extras.Core/Renaming/`, `LibraryWriter.Existing.cs` and
+files are read, how they're identified without the disc, and how they're moved. The code is in `src/Extras.Core/Renaming/`, `LibraryWriter.Existing.cs` and
 `src/Extras.Cli/MainFlow.Rename.cs`.
 
 ## Files as a disc
@@ -68,7 +67,7 @@ half its size (unlikely; video dominates) wouldn't pair, and dvdcompare would be
 
 ## Moving into the library
 
-The user decided files are moved, not copied. `LibraryWriter.MoveIn` takes a file from outside the
+Files are moved, not copied. `LibraryWriter.MoveIn` takes a file from outside the
 film's folder (or from inside it, but never from staging) with the same rules as a rip: nothing is
 replaced (extras get ` (2)`; the film is placed only at its exact name, or replaced only when the
 user chose to), and nothing appears under its final name until it's complete.

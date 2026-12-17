@@ -71,11 +71,11 @@ public sealed class LengthSettingsTests : IDisposable
     {
         Directory.CreateDirectory(_directory);
         var store = new SettingsStore(_directory);
-        File.WriteAllText(store.FilePath, """{ "LibraryFolder": "/Volumes/media/Movies", "MinLengthSeconds": -1, "MatchToleranceSeconds": 500 }""");
+        File.WriteAllText(store.FilePath, """{ "LibraryFolder": "/Volumes/NAS/Movies", "MinLengthSeconds": -1, "MatchToleranceSeconds": 500 }""");
 
         var loaded = store.Load();
 
-        Assert.Equal("/Volumes/media/Movies", loaded.LibraryFolder);
+        Assert.Equal("/Volumes/NAS/Movies", loaded.LibraryFolder);
         Assert.Equal(0, loaded.MinLengthSeconds);
         Assert.Equal(AppSettings.MaxMatchToleranceSeconds, loaded.MatchToleranceSeconds);
     }
@@ -85,7 +85,7 @@ public sealed class LengthSettingsTests : IDisposable
     {
         Directory.CreateDirectory(_directory);
         var store = new SettingsStore(_directory);
-        File.WriteAllText(store.FilePath, """{ "LibraryFolder": "/Volumes/media/Movies", "CheckForUpdates": false }""");
+        File.WriteAllText(store.FilePath, """{ "LibraryFolder": "/Volumes/NAS/Movies", "CheckForUpdates": false }""");
 
         var loaded = store.Load();
 

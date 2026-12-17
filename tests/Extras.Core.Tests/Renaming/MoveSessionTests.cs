@@ -106,7 +106,7 @@ public class MoveSessionTests : IDisposable
     public void Two_folders_on_the_computers_own_drive_are_on_the_same_volume()
     {
         Assert.True(Volumes.Same(_ripped, _movie));
-        Assert.Equal("/Volumes/media", Volumes.MountPointOf("/Volumes/media/Movies/Film", ["/", "/Volumes/media", "/Volumes/med"]));
-        Assert.Equal("/", Volumes.MountPointOf("/Users/someone/Movies", ["/", "/Volumes/media"]));
+        Assert.Equal("/Volumes/NAS", Volumes.MountPointOf("/Volumes/NAS/Movies/Film", ["/", "/Volumes/NAS", "/Volumes/med"]));
+        Assert.Equal("/", Volumes.MountPointOf("/Users/someone/Movies", ["/", "/Volumes/NAS"]));
     }
 }

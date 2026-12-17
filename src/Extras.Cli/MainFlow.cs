@@ -40,7 +40,9 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         var makeMkvPath = MakeMkvLocator.Find(settings.MakeMkvPath);
         if (makeMkvPath is null)
         {
-            Ui.Problem("Can't find MakeMKV. Install it from makemkv.com, then run this again.",
+            Ui.Problem(OperatingSystem.IsLinux()
+                    ? "Can't find MakeMKV. On Linux it's built from MakeMKV's own download: https://github.com/TannerLivingston/discern/blob/main/docs/linux.md shows how. Then run this again."
+                    : "Can't find MakeMKV. Install it from makemkv.com, then run this again.",
                 $"If it's installed somewhere unusual, set \"MakeMkvPath\" in {settingsStore.FilePath}.");
             return 1;
         }
@@ -152,14 +154,14 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
     public string? ChooseLibrary(AppSettings settings)
     {
         updates.ShowNotice();
-        Ui.Step("Your library", Ui.Stage.Library);
-
-        // Settings from before media servers could be chosen have none yet, so they're asked once too.
-        if (settings.MediaServer is null)
-            ChooseMediaServer(settings);
-
         while (true)
         {
+            Ui.Step("Your library", Ui.Stage.Library);
+
+            // Settings from before media servers could be chosen have none yet, so they're asked once too.
+            if (settings.MediaServer is null)
+                ChooseMediaServer(settings);
+
             var current = settings.LibraryFolder;
             if (current is null)
             {
@@ -190,7 +192,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             Ui.Success(MediaServerText(settings));
             Ui.Success(PreferredLanguagesText(settings));
             AnsiConsole.WriteLine();
-            Ui.Keys($"Press {Ui.Key("Enter")} to continue, {Ui.Key("F")} to change library folder, {Ui.Key("S")} to change media server, or {Ui.Key("L")} to choose languages.");
+            Ui.Keys($"Press {Ui.Key("Enter")} to continue, {Ui.Key("F")} to change library folder, {Ui.Key("S")} to change media server, {Ui.Key("L")} to choose languages, or {Ui.Key("Q")} to quit.");
             if (!_renaming)
                 Ui.Keys($"Or press {Ui.Key("R")} to name files you've already ripped with the MakeMKV app.");
             if (updates.CanInstall)

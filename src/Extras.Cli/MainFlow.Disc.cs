@@ -28,7 +28,10 @@ internal sealed partial class MainFlow
         {
             var check = await WaitForDiscAsync(makeMkv, cancellationToken);
             if (check.Quit)
+            {
+                Shutdown.Quit();
                 return null;
+            }
 
             if (check.Error is not null)
             {
@@ -53,53 +56,29 @@ internal sealed partial class MainFlow
     /// </summary>
     private static async Task<DriveCheck> WaitForDiscAsync(MakeMkvClient makeMkv, CancellationToken cancellationToken)
     {
-        DriveCheck? result = null;
         var loadingSince = new Dictionary<int, DateTime>();
-        var explained = false;
 
-        await Ui.Status().StartAsync("Looking for your disc drive…", async status =>
+        // The explanation is written between the first check's live line and the waiting one,
+        // not during either: a live line doesn't clear what's left of itself when something is
+        // written above it, so a short last line of text would end in "…king for your disc drive…".
+        var check = await Ui.Status().StartAsync("Looking for your disc drive…", _ => CheckAsync());
+        if (check.Result is { } found)
+            return found;
+
+        Ui.Info($"Waiting for a disc. This carries on by itself once the drive has loaded one (it checks every {DriveCheckEvery.TotalSeconds:0} seconds). Press Q to quit.");
+
+        DriveCheck? result = null;
+        await Ui.Status().StartAsync(DriveStatus(check.Drives, loadingSince, check.CheckedAt), async status =>
         {
-            while (result is null)
+            while (true)
             {
-                IReadOnlyList<OpticalDrive> drives;
-                try
+                while (DateTime.Now - check.CheckedAt < DriveCheckEvery)
                 {
-                    drives = await makeMkv.GetDrivesAsync(cancellationToken);
-                }
-                catch (MakeMkvException e)
-                {
-                    result = new DriveCheck([], e);
-                    return;
-                }
-
-                var checkedAt = DateTime.Now;
-                if (drives.Any(d => d.HasDisc))
-                {
-                    result = new DriveCheck(drives);
-                    return;
-                }
-
-                foreach (var drive in drives)
-                {
-                    if (drive.State == DriveState.Loading)
-                        loadingSince.TryAdd(drive.Index, checkedAt);
-                    else
-                        loadingSince.Remove(drive.Index);
-                }
-
-                if (!explained)
-                {
-                    Ui.Info($"Waiting for a disc. This carries on by itself once the drive has loaded one (it checks every {DriveCheckEvery.TotalSeconds:0} seconds). Press Q to quit.");
-                    explained = true;
-                }
-
-                while (DateTime.Now - checkedAt < DriveCheckEvery)
-                {
-                    status.Status(DriveStatus(drives, loadingSince, checkedAt));
+                    status.Status(DriveStatus(check.Drives, loadingSince, check.CheckedAt));
                     var key = Ui.KeyPressed();
                     if (key == ConsoleKey.Q)
                     {
-                        result = new DriveCheck(drives, Quit: true);
+                        result = new DriveCheck(check.Drives, Quit: true);
                         return;
                     }
 
@@ -107,10 +86,45 @@ internal sealed partial class MainFlow
                         break;
                     await Task.Delay(200, cancellationToken);
                 }
+
+                check = await CheckAsync();
+                if (check.Result is { } ready)
+                {
+                    result = ready;
+                    return;
+                }
             }
         });
 
         return result!;
+
+        // One look at the drives: a result once one has a disc or MakeMKV fails, otherwise what they report.
+        async Task<(DriveCheck? Result, IReadOnlyList<OpticalDrive> Drives, DateTime CheckedAt)> CheckAsync()
+        {
+            IReadOnlyList<OpticalDrive> drives;
+            try
+            {
+                drives = await makeMkv.GetDrivesAsync(cancellationToken);
+            }
+            catch (MakeMkvException e)
+            {
+                return (new DriveCheck([], e), [], DateTime.Now);
+            }
+
+            var checkedAt = DateTime.Now;
+            if (drives.Any(d => d.HasDisc))
+                return (new DriveCheck(drives), drives, checkedAt);
+
+            foreach (var drive in drives)
+            {
+                if (drive.State == DriveState.Loading)
+                    loadingSince.TryAdd(drive.Index, checkedAt);
+                else
+                    loadingSince.Remove(drive.Index);
+            }
+
+            return (null, drives, checkedAt);
+        }
     }
 
     /// <summary>One line: what each drive reports, e.g. "HL-DT-ST BD-RE BU40N: loading the disc (0:24) · checked 2 s ago".</summary>

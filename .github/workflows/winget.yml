@@ -53,14 +53,14 @@ jobs:
           fi
           version="${tag#v}"
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern winget-manifests.zip
+          # Git's bash on Windows has no unzip.
+          pwsh -NoProfile -Command 'Expand-Archive winget-manifests.zip -DestinationPath .'
           # The zip holds manifests/<letter>/<owner>/Discern/<version>/, as in winget-pkgs.
-          folder=$(unzip -Z1 winget-manifests.zip | grep -E "^manifests/[^/]+/[^/]+/Discern/$version/$" | head -n 1)
-          folder="${folder%/}"
+          folder=$(find manifests -mindepth 4 -maxdepth 4 -type d -path "manifests/*/*/Discern/$version" | head -n 1)
           if [ -z "$folder" ]; then
             echo "::error::winget-manifests.zip in $tag has no manifests for $version."
             exit 1
           fi
-          unzip -q winget-manifests.zip
           identifier=$(sed -n 's/^PackageIdentifier: *//p' "$folder"/*.installer.yaml | tr -d '\r')
           echo "Discern $version is $identifier, in $folder"
           {

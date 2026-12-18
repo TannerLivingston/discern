@@ -368,7 +368,7 @@ public sealed partial class LibraryWriter : IDisposable
     private void ThrowIfClosed()
     {
         if (_closed)
-            throw new LibraryWriteException("The app is closing, so nothing more is saved.");
+            throw new LibraryWriteException("Discern is closing, so nothing more is saved.");
     }
 
     /// <summary>Deletes a folder only if it's empty; anything still inside keeps it.</summary>

@@ -74,7 +74,7 @@ internal sealed partial class MainFlow
                 .Prepend(searchAgain)
                 .Append(new Ui.Choice<string>("None of these: carry on without dvdcompare", manual));
 
-            var picked = Ui.Menu($"{results.Count} match(es). Which one is your disc? Esc searches again.", choices, onEscape: searchAgain, selected: matches[0]);
+            var picked = Ui.Menu($"{results.Count} {(results.Count == 1 ? "match" : "matches")}. Which film is on your disc? Esc searches again.", choices, onEscape: searchAgain, selected: matches[0]);
             if (picked == manual)
                 return AskForFilmName(title);
             if (results.FirstOrDefault(r => r.Href == picked) is { } result)

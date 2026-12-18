@@ -189,7 +189,7 @@ internal sealed partial class MainFlow
         if (!report.Reachable)
         {
             Ui.Warning($"Paused before \"{name}\": can't reach {LibraryFolderOf(plan)}. If it's on a NAS or an external drive, it may have disconnected.");
-            Ui.Info("Connect the share again (in Finder or File Explorer), then choose Try again.");
+            Ui.Info("Connect it again, then choose Try again.");
         }
         else
         {
@@ -246,7 +246,7 @@ internal sealed partial class MainFlow
         }
 
         foreach (var file in leftovers.SelectMany(l => l.SetAside))
-            Ui.Warning($"An earlier run stopped part way, and a file is still set aside at {file}: an old film being replaced, or a file being moved in. Check it, and move it back if you want it.");
+            Ui.Warning($"An earlier run stopped part way and left a file set aside at {file}. It's either an old film that was being replaced or a file that was being moved in. Check it, and move it back if you want it.");
 
         var stale = leftovers.Where(l => !l.MayBeInUse).ToList();
         var files = stale.Sum(l => l.Files.Count);
@@ -255,7 +255,7 @@ internal sealed partial class MainFlow
 
         if (files > 0)
         {
-            Ui.Warning($"An earlier rip of this film was cut short (the app was force-quit, or the computer stopped) and left {files} unfinished file(s), {Ui.Size(stale.Sum(l => l.Bytes))}, in the film's hidden {LibraryWriter.StagingFolderName} folder.");
+            Ui.Warning($"An earlier rip of this film was cut short (Discern was force-quit, or the computer stopped) and left {files} unfinished file{(files == 1 ? "" : "s")}, {Ui.Size(stale.Sum(l => l.Bytes))}, in the film's hidden {LibraryWriter.StagingFolderName} folder.");
             if (Ui.Menu("Delete them?", [new Ui.Choice<string>("Delete the unfinished files", "delete"), new Ui.Choice<string>("Leave them", null)]) is null)
                 return;
         }
@@ -274,7 +274,7 @@ internal sealed partial class MainFlow
         }
 
         if (files > 0)
-            Ui.Success($"Deleted {files} unfinished file(s).");
+            Ui.Success($"Deleted {files} unfinished file{(files == 1 ? "" : "s")}.");
     }
 
     /// <summary>Length and file name, kept short so the progress bars have room.</summary>
@@ -382,7 +382,7 @@ internal sealed partial class MainFlow
         if (failed)
             Ui.Info($"MakeMKV's output for each title is in {runLog.Directory}");
         if (failed || stopped || tally.Titles.Any(tally.WasSkipped))
-            Ui.Info("Run the app again to rip what's missing: titles already saved are unticked automatically.");
+            Ui.Info("Run Discern again to rip what's missing: titles already saved are unticked automatically.");
     }
 
     /// <summary>The size of the files saved, read from the files themselves (leaving languages out makes them smaller than the disc says).</summary>

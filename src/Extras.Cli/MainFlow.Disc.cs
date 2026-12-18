@@ -20,7 +20,7 @@ internal sealed partial class MainFlow
         if (MakeMkvProcessRunner.OthersRunning() > 0)
         {
             var monitor = OperatingSystem.IsWindows() ? "Task Manager" : OperatingSystem.IsMacOS() ? "Activity Monitor" : "your system monitor";
-            Ui.Warning("MakeMKV is already running: the MakeMKV app is open, or a rip from a copy of this app that was force-quit is still going. "
+            Ui.Warning("MakeMKV is already running: either the MakeMKV app is open, or a rip is still going from a Discern that was force-quit. "
                 + $"Only one program can use the drive at a time, so if reading the disc fails, quit the MakeMKV app, or stop \"makemkvcon\" in {monitor}.");
         }
 
@@ -65,7 +65,7 @@ internal sealed partial class MainFlow
         if (check.Result is { } found)
             return found;
 
-        Ui.Info($"Waiting for a disc. This carries on by itself once the drive has loaded one (it checks every {DriveCheckEvery.TotalSeconds:0} seconds). Press Q to quit.");
+        Ui.Info($"Insert a disc. Discern carries on by itself once the drive has loaded it, checking every {DriveCheckEvery.TotalSeconds:0} seconds. Press Q to quit.");
 
         DriveCheck? result = null;
         await Ui.Status().StartAsync(DriveStatus(check.Drives, loadingSince, check.CheckedAt), async status =>

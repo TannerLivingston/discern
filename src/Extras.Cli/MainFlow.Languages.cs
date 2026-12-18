@@ -126,7 +126,7 @@ internal sealed partial class MainFlow
     {
         var (audio, subtitles) = LanguagesOnDisc(plan);
         Ui.Step("Audio and subtitle languages");
-        Ui.Info("For this disc only: your usual languages are set when Discern starts. Untick a language to leave its tracks out. "
+        Ui.Info("These are for this disc only; your usual languages are set on the start screen. Untick a language to leave its tracks out. "
                 + "Tracks without a language are always kept, and a title whose audio is all in unticked languages keeps its audio.");
 
         var filmFirst = plan.Film?.Title.Tracks.FirstOrDefault(t => t.Kind == TrackKind.Audio && !t.IsDerived)?.LanguageCode;

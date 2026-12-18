@@ -109,7 +109,7 @@ internal sealed partial class MainFlow
         if (match.NotFound.Count > 0)
         {
             var names = string.Join(", ", match.NotFound.Take(6).Select(e => e.Title));
-            var listed = match.Source == NameSource.TheDiscDb ? $"Named by TheDiscDB but not found {words.WhereFound}" : $"Listed but not {words.WhereFound} by length";
+            var listed = match.Source == NameSource.TheDiscDb ? $"Named by TheDiscDB but not found {words.WhereFound}" : $"Listed by dvdcompare but not found by length {words.WhereFound}";
             Ui.Info($"{listed} ({match.NotFound.Count}): {names}{(match.NotFound.Count > 6 ? ", …" : "")}");
         }
 

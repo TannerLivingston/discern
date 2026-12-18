@@ -246,7 +246,7 @@ internal static class Ui
                     var path = NormalizePath(text);
                     return path is null || Directory.Exists(path)
                         ? ValidationResult.Success()
-                        : ValidationResult.Error($"[{Theme.Bad} bold]✗[/] Can't find that folder. If it's on your NAS, check the share is connected.");
+                        : ValidationResult.Error($"[{Theme.Bad} bold]✗[/] Can't find that folder. If it's on a NAS or an external drive, check it's connected.");
                 }));
 
         return NormalizePath(answer);

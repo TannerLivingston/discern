@@ -164,7 +164,7 @@ public sealed class TheDiscDbClient : IDisposable
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
         {
-            throw new TheDiscDbException("TheDiscDB sent an answer the app couldn't read.", e);
+            throw new TheDiscDbException("TheDiscDB sent an answer Discern couldn't read.", e);
         }
     }
 

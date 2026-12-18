@@ -38,7 +38,7 @@ if (command == "--update")
 
 if (!AnsiConsole.Profile.Capabilities.Interactive)
 {
-    Console.Error.WriteLine("discern asks questions as it goes, so run it in a terminal window.");
+    Console.Error.WriteLine("Discern asks questions as it goes, so run it in a terminal window.");
     return 1;
 }
 

@@ -62,7 +62,7 @@ public sealed class RipSession(MakeMkvClient makeMkv, int driveIndex, Func<strin
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // E.g. the NAS share dropped, so the title's folder couldn't be made or read back.
-            outcome = Failed(title, $"Couldn't save to {writer.MovieFolder}. If it's on your NAS, check it's still connected.");
+            outcome = Failed(title, $"Couldn't save to {writer.MovieFolder}. If it's on a NAS or an external drive, check it's still connected.");
         }
 
         if (outcome.Kind == RipOutcomeKind.Failed && folder is not null)

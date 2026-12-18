@@ -177,7 +177,7 @@ public sealed partial class LibraryWriter
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (Volatile.Read(ref _closed))
-                        throw new LibraryWriteException("The app is closing, so nothing more is saved.");
+                        throw new LibraryWriteException("Discern is closing, so nothing more is saved.");
 
                     var read = from.Read(buffer, 0, buffer.Length);
                     if (read == 0)

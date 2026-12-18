@@ -173,7 +173,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             if (!Directory.Exists(current))
             {
                 Ui.Warning($"Can't reach your library folder: {current}");
-                Ui.Info("If it's on your NAS, connect the share (in Finder or File Explorer), then choose Try again.");
+                Ui.Info("If it's on a NAS or an external drive, connect it, then choose Try again.");
 
                 var next = Ui.Menu("What now?", [
                     new Ui.Choice<string>("Try again", "retry"),
@@ -192,11 +192,12 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
             Ui.Success(MediaServerText(settings));
             Ui.Success(PreferredLanguagesText(settings));
             AnsiConsole.WriteLine();
-            Ui.Keys($"Press {Ui.Key("Enter")} to continue, {Ui.Key("F")} to change library folder, {Ui.Key("S")} to change media server, {Ui.Key("L")} to choose languages, or {Ui.Key("Q")} to quit.");
-            if (!_renaming)
-                Ui.Keys($"Or press {Ui.Key("R")} to name files you've already ripped with the MakeMKV app.");
+            Ui.Keys(_renaming
+                ? $"Press {Ui.Key("Enter")} to continue, or {Ui.Key("Q")} to quit."
+                : $"Press {Ui.Key("Enter")} to rip a disc, {Ui.Key("R")} to name files you've already ripped with the MakeMKV app, or {Ui.Key("Q")} to quit.");
+            Ui.Keys($"To change these, press {Ui.Key("F")} for the library folder, {Ui.Key("S")} for the media server or {Ui.Key("L")} for the languages.");
             if (updates.CanInstall)
-                Ui.Keys($"Or press {Ui.Key("U")} to update to Discern {Markup.Escape(updates.Available!.Version)}.");
+                Ui.Keys($"Press {Ui.Key("U")} to update to Discern {Markup.Escape(updates.Available!.Version)}.");
 
             var keys = new List<ConsoleKey> { ConsoleKey.F, ConsoleKey.S, ConsoleKey.L };
             if (!_renaming)
@@ -278,7 +279,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
 
         if (!Directory.Exists(picked))
         {
-            Ui.Warning($"Can't reach {picked}. If it's on your NAS, connect the share first.");
+            Ui.Warning($"Can't reach {picked}. If it's on a NAS or an external drive, connect it first.");
             return null;
         }
 

@@ -225,7 +225,7 @@ internal sealed partial class MainFlow
             if (!report.Reachable)
             {
                 Ui.Warning($"Can't reach {LibraryFolderOf(plan)}");
-                Ui.Info("If it's on your NAS, connect the share (in Finder or File Explorer), then choose Try again.");
+                Ui.Info("If it's on a NAS or an external drive, connect it, then choose Try again.");
                 switch (Ui.Menu("What now?", [
                             new Ui.Choice<string>("Try again", "retry"),
                             new Ui.Choice<string>("← Back to the list", "back"),

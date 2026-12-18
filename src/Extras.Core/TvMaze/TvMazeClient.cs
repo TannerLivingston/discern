@@ -188,7 +188,7 @@ public sealed class TvMazeClient : IDisposable
                     if (response.StatusCode == HttpStatusCode.TooManyRequests)
                     {
                         if (attempt >= Retries)
-                            throw new TvMazeException("TVmaze is busy and asked the app to slow down. Wait a minute and try again.");
+                            throw new TvMazeException("TVmaze is busy and asked Discern to slow down. Wait a minute and try again.");
                         await _delay(response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5), cancellationToken);
                         continue;
                     }
@@ -214,7 +214,7 @@ public sealed class TvMazeClient : IDisposable
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
         {
-            throw new TvMazeException("TVmaze sent an answer the app couldn't read.", e);
+            throw new TvMazeException("TVmaze sent an answer Discern couldn't read.", e);
         }
     }
 

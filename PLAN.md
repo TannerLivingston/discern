@@ -219,8 +219,8 @@ Shows needs no command-line options:
 ✓ Files are named and arranged for Jellyfin
 ✓ Keeping English and French audio and subtitles; other languages are left out
 
-  Press Enter to continue, F to change library folder, S to change media server, or L to choose languages.
-  Or press R to name files you've already ripped with the MakeMKV app.
+  Press Enter to rip a disc, R to name files you've already ripped with the MakeMKV app, or Q to quit.
+  To change these, press F for the library folder, S for the media server or L for the languages.
 ```
 
 F lists the remembered folders (marking any whose share isn't connected), "Browse for another

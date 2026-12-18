@@ -218,7 +218,7 @@ internal sealed partial class MainFlow
                 .Prepend(searchAgain)
                 .Append(new Ui.Choice<string>("None of these: carry on without TVmaze", manual));
 
-            var picked = Ui.Menu($"{results.Count} show(s). Which one is your disc from? Esc searches again.", choices, onEscape: searchAgain, selected: matches[0]);
+            var picked = Ui.Menu($"{results.Count} {(results.Count == 1 ? "show" : "shows")}. Which show is your disc from? Esc searches again.", choices, onEscape: searchAgain, selected: matches[0]);
             if (picked == manual)
                 return AskForShowName(name);
             if (results.FirstOrDefault(r => r.Id.ToString() == picked) is { } result)
@@ -288,7 +288,7 @@ internal sealed partial class MainFlow
         var suggested = choices.FirstOrDefault(c => c.Value!.Number == labelSeason) ?? choices[0];
         if (labelSeason is not null && suggested.Value!.Number == labelSeason)
             Ui.Info($"The disc's label says season {labelSeason}.");
-        var season = Ui.Menu($"{seasons.Count} season(s):", choices.Prepend(back), onEscape: back, selected: suggested);
+        var season = Ui.Menu($"{seasons.Count} {(seasons.Count == 1 ? "season" : "seasons")}:", choices.Prepend(back), onEscape: back, selected: suggested);
         if (season is null)
             return BackToShowSearch;
 

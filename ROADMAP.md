@@ -67,11 +67,11 @@ a fuller version that was built and set aside, and the questions for its maintai
 
 ## Homebrew and winget
 
-Prepared, not published. Each release's draft carries a Homebrew formula and winget manifests,
-and `homebrew-tap.yml` updates the tap once it's set up. The maintainer's steps are in
+The Homebrew tap is live (`brew install TannerLivingston/tap/discern`, since 0.3.0), and
+`homebrew-tap.yml` updates it when each release is published. winget is prepared, not published:
+each release's draft carries its manifests. The maintainer's steps are in
 [docs/packaging.md](docs/packaging.md):
 
-- Create the tap repository, add the `HOMEBREW_TAP_TOKEN` secret, and run the workflow.
 - Scan the Windows build with an online virus scanner, then submit the first winget manifest.
 - Later: submit winget updates from the release workflow (`wingetcreate`).
 

@@ -62,6 +62,12 @@ Enter. Then type `discern`.
 irm https://github.com/TannerLivingston/discern/releases/latest/download/install.ps1 | iex
 ```
 
+**With Homebrew** (Mac or Linux), if you use it:
+
+```bash
+brew install TannerLivingston/tap/discern
+```
+
 The installer downloads the build for your computer from the
 [latest release](https://github.com/TannerLivingston/discern/releases/latest), checks it against
 the release's checksums, and adds it to your PATH. It needs no administrator password. On a Mac it
@@ -79,9 +85,11 @@ giving it the drive and, if your library is on one, mounting a NAS.
 |---|---|---|
 | Mac, Linux | `~/.local/bin/discern` (and `~/Applications/Discern.command` on a Mac) | Delete those files, and the PATH line the installer added to `~/.zshrc` or your shell's profile if you like |
 | Windows | `%LOCALAPPDATA%\Programs\Discern\discern.exe` | Delete that folder, and Discern in the Start menu |
+| Homebrew | Homebrew's own folders | `brew uninstall discern` |
 
 **Updates:** when a newer version is out, Discern says so at the start. Press **U** to update, or
-run `discern --update`. Running the install line again works too.
+run `discern --update`. Running the install line again works too. A copy from Homebrew updates
+with `brew upgrade discern` instead.
 
 ## Using it
 

@@ -1,7 +1,8 @@
 # Homebrew and winget
 
 How Discern gets into Homebrew (Mac and Linux) and winget (Windows), for the repository's owner.
-Everything is prepared; nothing is published until you do the steps below. Why these two, and
+The Homebrew tap is set up (since 0.3.0): its steps below are kept for setting it up again, for
+example with a new token. winget is prepared, and nothing is published there until you do its steps. Why these two, and
 what Homebrew's main catalogue would need later, is in [ROADMAP.md](../ROADMAP.md).
 
 Checked on 2026-12-16 with Homebrew 7.0.20 and winget's manifest schema 1.28.0 (the version the

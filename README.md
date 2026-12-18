@@ -77,9 +77,9 @@ scripts are [`install/install.sh`](install/install.sh) and
 [`install/install.ps1`](install/install.ps1), if you'd like to read them first.
 
 Discern needs [MakeMKV](https://www.makemkv.com) and nothing else. Quit the MakeMKV app before
-starting Discern, since they can't both use the drive. On Linux, MakeMKV is built from its own
-download: [docs/linux.md](docs/linux.md) walks through it on Ubuntu or Linux Mint, along with
-giving it the drive and, if your library is on one, mounting a NAS.
+starting Discern, since they can't both use the drive. On Linux, where most software stores don't
+have MakeMKV, [docs/linux.md](docs/linux.md) says where to get it and what Discern needs from it,
+along with giving it the drive and, if your library is on one, mounting a NAS.
 
 | | Installed in | To remove it |
 |---|---|---|

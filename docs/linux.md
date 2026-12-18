@@ -1,61 +1,45 @@
-# Discern on Ubuntu or Linux Mint
+# Discern on Linux
 
-Discern itself installs with one line, as on a Mac. MakeMKV takes a few more steps on Linux: it
-isn't in Ubuntu's or Mint's software store, so you build it from MakeMKV's own download. That takes
-about five minutes. These steps are for Ubuntu 24.04 and Linux Mint 22, and should work on other
-recent versions of either.
+Discern installs with one line, as on a Mac. What takes a little more on Linux is MakeMKV, which
+Discern runs to read and rip discs, and which most distributions' software stores don't have. This
+page covers what Discern needs from MakeMKV, and the Linux-specific things around Discern itself.
 
-Each step is a command to paste into the Terminal (Ctrl+Alt+T opens one) and run with Enter.
-Commands that start with `sudo` ask for your password.
+The commands go in a terminal. Those starting with `sudo` ask for your password. Where a command
+installs a package it's written for Ubuntu and Mint (`apt`): on Fedora use `dnf`, on Arch `pacman`.
 
-## 1. Install MakeMKV
+## 1. MakeMKV
 
-First, the tools and libraries MakeMKV needs to build:
+Discern needs MakeMKV's command-line program, `makemkvcon`, installed as an ordinary program: it
+looks in `/usr/bin`, `/usr/local/bin` and the folders on your PATH. Two ways to get it:
 
-```bash
-sudo apt install build-essential pkg-config libc6-dev libssl-dev libexpat1-dev libavcodec-dev libgl1-mesa-dev qtbase5-dev zlib1g-dev
-```
+- **Build it from MakeMKV's own download.** This works on any distribution and takes a few minutes.
+  MakeMKV's [Linux page](https://forum.makemkv.com/forum/viewtopic.php?f=3&t=224) has the
+  downloads, the build steps, and the packages to install first on Ubuntu, Mint and Debian. On
+  other distributions, install their equivalents of those packages.
+- **Or your distribution's own package,** where there is one: `makemkv` in the
+  [AUR](https://aur.archlinux.org/packages/makemkv) on Arch, `media-video/makemkv` on
+  [Gentoo](https://packages.gentoo.org/packages/media-video/makemkv), and `makemkv` on NixOS.
+  Volunteers keep these up, so they can lag behind MakeMKV's own releases.
 
-Then download the two files linked at the top of MakeMKV's
-[Linux page](https://forum.makemkv.com/forum/viewtopic.php?f=3&t=224):
-`makemkv-oss-….tar.gz` and `makemkv-bin-….tar.gz`. Their version numbers can differ slightly;
-that's normal. Save both in your Downloads folder, then build and install them:
+Not the Flatpak or the Snap: their sandbox keeps `makemkvcon` where Discern can't run it, and lets
+MakeMKV save only into a few folders (Flathub's, only your Videos folder), not your library.
 
-```bash
-cd ~/Downloads && tar xzf makemkv-oss-*.tar.gz && tar xzf makemkv-bin-*.tar.gz
-```
-
-```bash
-cd ~/Downloads/makemkv-oss-*/ && ./configure && make && sudo make install
-```
-
-```bash
-cd ~/Downloads/makemkv-bin-*/ && make && sudo make install
-```
-
-The last one shows MakeMKV's licence first: read it, press **q**, then type **yes**.
-
-Check it's installed. This should print `/usr/bin/makemkvcon`:
+Check it's installed. This should print where `makemkvcon` is:
 
 ```bash
 which makemkvcon
 ```
 
-**Why not the Flatpak or Snap?** Flathub's MakeMKV is a community package, and it can only save
-into your Videos folder, not your library folder or NAS. Its `makemkvcon` also isn't where Discern
-looks. MakeMKV's own build has neither problem.
+Then register MakeMKV as on any computer: open the MakeMKV app, choose **Help → Register**, and
+paste your key or the free [beta key](https://forum.makemkv.com/forum/viewtopic.php?f=5&t=1053).
+Close the MakeMKV app before starting Discern: only one program can use the drive at a time.
 
-## 2. Register MakeMKV
+If MakeMKV is somewhere Discern doesn't look, set `MakeMkvPath` in Discern's settings file,
+`~/.config/Discern/settings.json`, to its full path.
 
-MakeMKV needs a key, the same as on a Mac or Windows. Open **MakeMKV** from your apps menu, choose
-**Help → Register**, and paste either your purchased key or the free beta key from MakeMKV's
-[beta key page](https://forum.makemkv.com/forum/viewtopic.php?f=5&t=1053). The beta key lasts
-a few months at a time; when it runs out, MakeMKV says so, and you paste the new one the same way.
-Then close MakeMKV: only one program can use the drive at a time.
+## 2. If Discern finds no drive
 
-## 3. Check MakeMKV can see the drive
-
-Put a disc in and run:
+Put a disc in and ask MakeMKV which drives it sees:
 
 ```bash
 makemkvcon -r info disc:9999 | grep DRV:
@@ -70,8 +54,9 @@ drive, Linux isn't letting MakeMKV talk to it yet. Two things fix that:
   sudo modprobe sg && echo sg | sudo tee /etc/modules-load.d/sg.conf
   ```
 
-- Your user needs to be in the `cdrom` group. It is on most installs. Check with `groups`; if
-  `cdrom` isn't listed, add it, then log out and back in:
+- Your user may need to be in the `cdrom` group, though most desktops give the person logged in
+  the drive anyway. Check with `groups`; if `cdrom` isn't listed and the drive still isn't seen,
+  add it, then log out and back in:
 
   ```bash
   sudo usermod -aG cdrom $USER
@@ -79,17 +64,17 @@ drive, Linux isn't letting MakeMKV talk to it yet. Two things fix that:
 
 For 4K UHD discs, the drive needs firmware MakeMKV can use (LibreDrive), as on any computer.
 
-## 4. Install Discern
+## 3. Install Discern
 
 ```bash
 curl -fsSL https://github.com/TannerLivingston/discern/releases/latest/download/install.sh | sh
 ```
 
-Then open a new Terminal window and type `discern`. To pick folders in a window rather than typing
-their path, Discern uses zenity, which Ubuntu and Mint include. If it's missing:
-`sudo apt install zenity`.
+Then open a new terminal window and type `discern`. It's built for x64 Linux. To pick folders in a
+window rather than typing their path, Discern uses zenity or kdialog, which most desktops include.
+If you have neither: `sudo apt install zenity`.
 
-## 5. A library on a NAS
+## 4. A library on a NAS
 
 Skip this if your library is on this computer or a drive plugged into it. When you open a NAS
 share in the Files app, it's reached through a path like
@@ -125,5 +110,6 @@ Discern asks. If your NAS shares over NFS instead, its own help pages give the l
 ## Updating
 
 - **Discern** says when there's a newer version when it starts. Press **U** to update.
-- **MakeMKV:** download the two new files from its Linux page and repeat the build commands in
-  step 1. Delete the old files and folders from Downloads first, so the commands find only the new ones.
+- **MakeMKV:** the way you installed it. A build from MakeMKV's download is updated by building the
+  new version the same way. The beta key runs out every few months: MakeMKV says so, and you paste
+  the new one from the beta key page.

@@ -41,7 +41,7 @@ internal sealed partial class MainFlow(SettingsStore settingsStore, TheDiscDbCli
         if (makeMkvPath is null)
         {
             Ui.Problem(OperatingSystem.IsLinux()
-                    ? "Can't find MakeMKV. On Linux it's built from MakeMKV's own download: https://github.com/TannerLivingston/discern/blob/main/docs/linux.md shows how. Then run this again."
+                    ? "Can't find MakeMKV. Where to get it on Linux: https://github.com/TannerLivingston/discern/blob/main/docs/linux.md. Then run this again."
                     : "Can't find MakeMKV. Install it from makemkv.com, then run this again.",
                 $"If it's installed somewhere unusual, set \"MakeMkvPath\" in {settingsStore.FilePath}.");
             return 1;

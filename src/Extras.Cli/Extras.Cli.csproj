@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>discern</AssemblyName>
     <RootNamespace>Extras.Cli</RootNamespace>
-    <Version>0.3.0</Version>
+    <Version>0.3.1</Version>
   </PropertyGroup>
 
   <!-- Only when building for a specific platform (`dotnet publish -r osx-arm64`): one

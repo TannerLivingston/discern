@@ -68,12 +68,12 @@ a fuller version that was built and set aside, and the questions for its maintai
 ## Homebrew and winget
 
 The Homebrew tap is live (`brew install TannerLivingston/tap/discern`, since 0.3.0), and
-`homebrew-tap.yml` updates it when each release is published. winget is prepared, not published:
-each release's draft carries its manifests. The maintainer's steps are in
-[docs/packaging.md](docs/packaging.md):
+`homebrew-tap.yml` updates it when each release is published. winget's first version, 0.3.0, is
+submitted ([microsoft/winget-pkgs#510102](https://github.com/microsoft/winget-pkgs/pull/510102))
+and waiting for a moderator. The maintainer's steps are in [docs/packaging.md](docs/packaging.md):
 
-- Scan the Windows build with an online virus scanner, then submit the first winget manifest.
-- Later: submit winget updates from the release workflow (`wingetcreate`).
+- Once the first winget pull request is merged, add the `WINGET_TOKEN` secret, so `winget.yml`
+  submits each release.
 
 Notes from the research:
 

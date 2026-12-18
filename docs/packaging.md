@@ -15,6 +15,7 @@ newest manifests in `microsoft/winget-pkgs` use).
 | `packaging/homebrew/render-formula.sh` | Writes the Homebrew formula for a release, from its `SHA256SUMS.txt` |
 | `packaging/winget/make-manifests.sh` | Writes the three winget manifests for a release, from its `SHA256SUMS.txt` |
 | `.github/workflows/release.yml`, job `packages` | Runs both for each tag and attaches `homebrew-discern.rb` and `winget-manifests.zip` to the draft release; runs `brew style` on the formula |
+| `.github/workflows/winget.yml` | When a release is published, opens its winget pull request. Does nothing until the `WINGET_TOKEN` secret exists and winget has the package |
 | `.github/workflows/homebrew-tap.yml` | When a release is published, puts its formula in the tap, then installs and tests it on Mac and Linux. Does nothing until the `HOMEBREW_TAP_TOKEN` secret exists |
 | `.github/workflows/tests.yml`, job `install-scripts` | ShellCheck on both scripts, and makes the files from made-up checksums on every pull request |
 | `src/Extras.Core/Updates/Installation.cs` | Recognises a copy Homebrew or winget installed, and shows `brew upgrade discern` or `winget upgrade discern` instead of updating itself |
@@ -178,9 +179,26 @@ hours.
 
 ### Later versions
 
-For each new release, submit its `winget-manifests.zip` the same way (`wingetcreate submit`), or
-let wingetcreate write them: `wingetcreate update TannerLivingston.Discern --version 0.3.0 --urls
-<the release's discern-windows-x64.zip address> --submit`. Each is checked the same way. Once the
-package is accepted, this could be automated in the release workflow (for example with
-`wingetcreate update ... --submit --token`, or the WinGet Releaser action, behind a secret like the
-tap's), but nothing does that yet.
+Once the first version is merged, `.github/workflows/winget.yml` submits each published release
+(not a pre-release) by itself: it takes the release's `winget-manifests.zip` and opens an
+`Update: TannerLivingston.Discern to <version>` pull request with `wingetcreate submit`, from your
+fork. It does nothing while winget doesn't have the package, or already has that version or an
+open pull request for it. Updates go through the same checks and a moderator, so look at the pull
+request after publishing, in case they ask something.
+
+It needs a token, once:
+
+1. GitHub, **Settings** (your account) > **Developer settings** > **Personal access tokens** >
+   **Tokens (classic)** > **Generate new token (classic)**. wingetcreate doesn't take fine-grained
+   tokens.
+2. Name it e.g. "Discern winget updates", pick an expiry (and a calendar reminder), and tick
+   **public_repo** only. It can then act on all your public repositories, which is why it's a
+   secret in this repository and nowhere else.
+3. In the `discern` repository, add it as the Actions secret `WINGET_TOKEN`, the same way as
+   `HOMEBREW_TAP_TOKEN`.
+4. **Actions** > **Update winget** > **Run workflow**, with **Dry run** ticked: it checks the
+   latest release's manifests and wingetcreate without opening a pull request.
+
+Without the secret, or when the workflow fails, submit by hand from Windows: download the
+release's `winget-manifests.zip`, unpack it, and run
+`wingetcreate submit manifests\t\TannerLivingston\Discern\<version>`.

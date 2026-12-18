@@ -1,0 +1,123 @@
+name: Update winget
+
+# Once a release is published, opens a pull request in microsoft/winget-pkgs adding its manifests
+# (winget-manifests.zip, which the release workflow attached to it), so `winget upgrade discern`
+# finds the new version once a winget moderator approves it. It runs on publishing rather than with
+# the draft, because a draft's downloads aren't public yet, and winget's checks download the zip.
+#
+# It needs a WINGET_TOKEN secret: a classic token with the public_repo scope (wingetcreate doesn't
+# take fine-grained ones), from the account that owns this repository. Without one it does nothing,
+# and it also does nothing while winget doesn't have the package yet (the first version is
+# submitted by hand), or when winget already has this version or an open pull request for it.
+# Pre-releases are skipped. Run it by hand from the Actions tab for the latest release: "Dry run",
+# the default there, does everything except open the pull request. How to set it up is in
+# docs/packaging.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: check everything, but don't open the pull request"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    name: Submit to winget
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: windows-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      # Only a run by hand can be a dry run.
+      DRY_RUN: ${{ inputs.dry_run == true }}
+    steps:
+      - name: Find the release and its manifests
+        id: find
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ -z "$WINGET_TOKEN" ] && [ "$DRY_RUN" != true ]; then
+            echo "::notice::There's no WINGET_TOKEN secret, so nothing was sent to winget. See docs/packaging.md."
+            exit 0
+          fi
+          tag="$RELEASE_TAG"
+          if [ -z "$tag" ]; then
+            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+          version="${tag#v}"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern winget-manifests.zip
+          # The zip holds manifests/<letter>/<owner>/Discern/<version>/, as in winget-pkgs.
+          folder=$(unzip -Z1 winget-manifests.zip | grep -E "^manifests/[^/]+/[^/]+/Discern/$version/$" | head -n 1)
+          folder="${folder%/}"
+          if [ -z "$folder" ]; then
+            echo "::error::winget-manifests.zip in $tag has no manifests for $version."
+            exit 1
+          fi
+          unzip -q winget-manifests.zip
+          identifier=$(sed -n 's/^PackageIdentifier: *//p' "$folder"/*.installer.yaml | tr -d '\r')
+          echo "Discern $version is $identifier, in $folder"
+          {
+            echo "version=$version"
+            echo "folder=$folder"
+            echo "identifier=$identifier"
+          } >> "$GITHUB_OUTPUT"
+
+          # Reasons not to submit. A dry run says what they are and carries on.
+          stop() {
+            if [ "$DRY_RUN" = true ]; then
+              echo "::warning::$1 A real run would stop here."
+            else
+              echo "::notice::$1"
+              exit 0
+            fi
+          }
+          [ -n "$WINGET_TOKEN" ] || stop "There's no WINGET_TOKEN secret."
+          if ! gh api "repos/microsoft/winget-pkgs/contents/${folder%/*}" --silent 2>/dev/null; then
+            stop "winget doesn't have $identifier yet: submit its first version by hand (docs/packaging.md)."
+          fi
+          if gh api "repos/microsoft/winget-pkgs/contents/$folder" --silent 2>/dev/null; then
+            stop "winget already has $identifier $version."
+          fi
+          open=$(gh pr list --repo microsoft/winget-pkgs --state open --search "$identifier $version in:title" --json number,url --jq '.[0].url // empty')
+          if [ -n "$open" ]; then
+            stop "There's already a pull request for $identifier $version: $open"
+          fi
+          echo "submit=true" >> "$GITHUB_OUTPUT"
+
+      - name: Get wingetcreate
+        if: steps.find.outputs.folder != ''
+        run: |
+          curl.exe -fsSL https://aka.ms/wingetcreate/latest -o wingetcreate.exe
+          .\wingetcreate.exe info
+
+      - name: Open the pull request
+        if: steps.find.outputs.submit == 'true' && env.DRY_RUN != 'true'
+        env:
+          FOLDER: ${{ steps.find.outputs.folder }}
+          TITLE: "Update: ${{ steps.find.outputs.identifier }} to ${{ steps.find.outputs.version }}"
+        run: |
+          .\wingetcreate.exe submit --no-open --prtitle "$env:TITLE" --token "$env:WINGET_TOKEN" "$env:FOLDER"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # wingetcreate's exit code isn't documented, so look for the pull request itself.
+      - name: Check the pull request is open
+        if: steps.find.outputs.submit == 'true' && env.DRY_RUN != 'true'
+        shell: bash
+        env:
+          IDENTIFIER: ${{ steps.find.outputs.identifier }}
+          VERSION: ${{ steps.find.outputs.version }}
+        run: |
+          sleep 15
+          url=$(gh pr list --repo microsoft/winget-pkgs --state open --search "$IDENTIFIER $VERSION in:title" --json url --jq '.[0].url // empty')
+          if [ -z "$url" ]; then
+            echo "::error::wingetcreate finished, but there's no open pull request for $IDENTIFIER $VERSION in microsoft/winget-pkgs."
+            exit 1
+          fi
+          echo "::notice::Opened $url. A winget moderator approves it; check it for questions."
